@@ -4,6 +4,7 @@ import {
   JOINT_IDS,
   SPORT_IDS,
   type Anthropometry,
+  type DerivedAnthropometry,
   type JointId,
   type JointLoadResult,
   type KneeActivityId,
@@ -154,7 +155,7 @@ export const SPORT_CONFIGS: Record<SportId, SportBiomechConfig> = {
     id: 'running',
     kneeActivity: 'run',
     shoulderActivity: 'abduction',
-    naturalHz: 1.05,
+    naturalHz: 1.65,
     basePowerW: 430,
     baseMet: 11.8,
     baseGrfBw: 2.55,
@@ -165,17 +166,17 @@ export const SPORT_CONFIGS: Record<SportId, SportBiomechConfig> = {
     shoulderLoadKg: 1.5,
     shoulderVelocity: 1.05,
     muscles: [
-      { id: 'calves', nameRu: 'Икроножные / Ахилл', nameEn: 'Calves / Achilles', baseMvc: 82, phaseShift: 0.22 },
-      { id: 'quads', nameRu: 'Квадрицепс', nameEn: 'Quadriceps', baseMvc: 74, phaseShift: 0.14 },
-      { id: 'hamstrings', nameRu: 'Задняя группа бедра', nameEn: 'Hamstrings', baseMvc: 76, phaseShift: 0.66 },
-      { id: 'glutes', nameRu: 'Средняя и большая ягодичные', nameEn: 'Gluteus Medius & Max', baseMvc: 70, phaseShift: 0.18 },
+      { id: 'calves', nameRu: 'Икроножные / Ахилл', nameEn: 'Calves / Achilles', baseMvc: 82, phaseShift: 0.16 },
+      { id: 'quads', nameRu: 'Квадрицепс', nameEn: 'Quadriceps', baseMvc: 74, phaseShift: 0.09 },
+      { id: 'hamstrings', nameRu: 'Задняя группа бедра', nameEn: 'Hamstrings', baseMvc: 78, phaseShift: 0.90 },
+      { id: 'glutes', nameRu: 'Средняя и большая ягодичные', nameEn: 'Gluteus Medius & Max', baseMvc: 72, phaseShift: 0.12 },
     ],
   },
   cycling: {
     id: 'cycling',
     kneeActivity: 'bike',
     shoulderActivity: 'scaption',
-    naturalHz: 1.15,
+    naturalHz: 1.50,
     basePowerW: 340,
     baseMet: 9.5,
     baseGrfBw: 1.12,
@@ -237,7 +238,7 @@ export const SPORT_CONFIGS: Record<SportId, SportBiomechConfig> = {
   weightlifting: {
     id: 'weightlifting',
     kneeActivity: 'squat',
-    shoulderActivity: 'overhead_press',
+    shoulderActivity: 'scaption',
     naturalHz: 0.42,
     basePowerW: 760,
     baseMet: 8.6,
@@ -246,8 +247,8 @@ export const SPORT_CONFIGS: Record<SportId, SportBiomechConfig> = {
     anteriorShearBaseN: 95,
     varusValgusAmpDeg: 3.6,
     rotationAmpDeg: 4.5,
-    shoulderLoadKg: 16.0,
-    shoulderVelocity: 0.9,
+    shoulderLoadKg: 14.0,
+    shoulderVelocity: 0.85,
     muscles: [
       { id: 'quads', nameRu: 'Квадрицепс', nameEn: 'Quadriceps', baseMvc: 92, phaseShift: 0.52 },
       { id: 'glutes', nameRu: 'Большая ягодичная', nameEn: 'Gluteus Maximus', baseMvc: 89, phaseShift: 0.54 },
@@ -270,17 +271,17 @@ export const SPORT_CONFIGS: Record<SportId, SportBiomechConfig> = {
     shoulderLoadKg: 3.5,
     shoulderVelocity: 2.05,
     muscles: [
-      { id: 'quads', nameRu: 'Квадрицепс (амортизация)', nameEn: 'Quadriceps (Landing)', baseMvc: 89, phaseShift: 0.80 },
-      { id: 'calves', nameRu: 'Икроножные (выпрыгивание)', nameEn: 'Calves (Takeoff)', baseMvc: 86, phaseShift: 0.24 },
+      { id: 'quads', nameRu: 'Квадрицепс (амортизация)', nameEn: 'Quadriceps (Landing)', baseMvc: 89, phaseShift: 0.77 },
+      { id: 'calves', nameRu: 'Икроножные (выпрыгивание)', nameEn: 'Calves (Takeoff)', baseMvc: 86, phaseShift: 0.36 },
       { id: 'deltoids', nameRu: 'Дельтовидная (удар)', nameEn: 'Deltoid (Spike)', baseMvc: 88, phaseShift: 0.54 },
-      { id: 'core', nameRu: 'Прямая и косые мышцы', nameEn: 'Abdominals & Obliques', baseMvc: 74, phaseShift: 0.50 },
+      { id: 'core', nameRu: 'Прямая и косые мышцы', nameEn: 'Abdominals & Obliques', baseMvc: 74, phaseShift: 0.52 },
     ],
   },
   rowing: {
     id: 'rowing',
     kneeActivity: 'rowing',
     shoulderActivity: 'external_rotation',
-    naturalHz: 0.55,
+    naturalHz: 0.50,
     basePowerW: 460,
     baseMet: 11.2,
     baseGrfBw: 1.65,
@@ -291,10 +292,10 @@ export const SPORT_CONFIGS: Record<SportId, SportBiomechConfig> = {
     shoulderLoadKg: 11.0,
     shoulderVelocity: 1.1,
     muscles: [
-      { id: 'quads', nameRu: 'Квадрицепс (толчок)', nameEn: 'Quadriceps (Drive)', baseMvc: 84, phaseShift: 0.28 },
-      { id: 'erectors', nameRu: 'Разгибатели спины', nameEn: 'Lumbar Erectors', baseMvc: 82, phaseShift: 0.42 },
-      { id: 'lats', nameRu: 'Широчайшие и ромбовидные', nameEn: 'Lats & Rhomboids', baseMvc: 80, phaseShift: 0.54 },
-      { id: 'biceps', nameRu: 'Бицепсы и предплечья', nameEn: 'Biceps & Forearms', baseMvc: 70, phaseShift: 0.58 },
+      { id: 'quads', nameRu: 'Квадрицепс (толчок)', nameEn: 'Quadriceps (Drive)', baseMvc: 86, phaseShift: 0.15 },
+      { id: 'erectors', nameRu: 'Разгибатели спины', nameEn: 'Lumbar Erectors', baseMvc: 82, phaseShift: 0.24 },
+      { id: 'lats', nameRu: 'Широчайшие и ромбовидные', nameEn: 'Lats & Rhomboids', baseMvc: 80, phaseShift: 0.32 },
+      { id: 'biceps', nameRu: 'Бицепсы и предплечья', nameEn: 'Biceps & Forearms', baseMvc: 72, phaseShift: 0.34 },
     ],
   },
   boxing: {
@@ -458,6 +459,512 @@ function sampleCyclicKeyframes(
   }
 
   return out;
+}
+
+/**
+ * Independent periodic pose-channel override track (applies ONLY listed channels without
+ * pulling omitted channels toward NEUTRAL_POSE_DEG!).
+ */
+function poseTrack(
+  names: (keyof SportPoseAngles)[],
+  rows: number[][]
+): (pose: SportPoseAngles, phase: number) => void {
+  const keys: PoseKeyframe[] = rows.map(([t, ...values]) => {
+    if (values.length !== names.length) {
+      throw new Error('Pose track width mismatch');
+    }
+    const v: PoseKeyframe['v'] = {};
+    names.forEach((name, i) => {
+      v[name] = values[i];
+    });
+    return { t, v };
+  });
+  return (pose, phase) => {
+    const sampled = sampleCyclicKeyframes(keys, phase);
+    for (const name of names) {
+      pose[name] = sampled[name];
+    }
+  };
+}
+
+/**
+ * Smooth periodic scalar track (dimensionless or metric) using the exact same monotone Hermite sampler.
+ */
+export function scalarTrack(rows: number[][]): (phase: number) => number {
+  const keys: PoseKeyframe[] = rows.map(([t, x]) => ({ t, v: { pelvisZ: x } }));
+  return (p) => sampleCyclicKeyframes(keys, p).pelvisZ;
+}
+
+// =========================================================================
+// CODEX ASTRA XHIGH — OLYMPIC SPORTS TECHNIQUE TRACKS & SHARED KINEMATICS
+// =========================================================================
+
+// 1. Football: .480 dorsal instep contact with knee STILL accelerating through impact (54 -> 32 -> 18 deg!)
+const FOOTBALL_TECH_TRACK = poseTrack(
+  ['rightHipPitch', 'rightKneeFlex', 'rightAnkleDorsi', 'leftKneeFlex'],
+  [
+    [0.000, 16, 48, -12, 24],
+    [0.240, 33, 110, -24, 36],
+    [0.400, -22, 87, -30, 31],
+    [0.455, -37, 54, -32, 27],
+    [0.480, -44, 32, -32, 25],
+    [0.515, -54, 18, -28, 24],
+    [0.600, -67, 24, -20, 21],
+    [0.680, -72, 34, -16, 18],
+    [0.860, -18, 38, -4, 26],
+  ]
+);
+
+// 2. Basketball: clean shooting pocket -> elbow extension through .48 release -> gooseneck snap -> .59 touchdown -> .69 landing!
+const BASKETBALL_ARM_TRACK = poseTrack(
+  [
+    'pelvisYaw',
+    'thoraxTwist',
+    'rightShoulderPitch',
+    'rightShoulderRoll',
+    'rightShoulderYaw',
+    'rightElbowFlex',
+    'rightWristFlex',
+    'leftShoulderPitch',
+    'leftElbowFlex',
+  ],
+  [
+    [0.000, 0, 0, -48, -12, 21, 89, -18, -38, 75],
+    [0.200, -2, 0, -53, -9, 22, 98, -29, -48, 86],
+    [0.320, -4, 0, -65, -9, 19, 100, -36, -65, 86],
+    [0.370, -4, 0, -81, -7, 15, 94, -37, -83, 76],
+    [0.430, -4, 0, -117, -6, 9, 85, -38, -99, 62],
+    [0.470, -4, 0, -123, -5, 5, 58, -32, -101, 53],
+    [0.480, -4, 0, -124, -5, 4, 32, -27, -101, 54],
+    [0.505, -4, 0, -128, -5, 3, 12, 23, -99, 62],
+    [0.590, -2, 0, -134, -6, 4, 16, 38, -80, 70],
+    [0.720, 0, 0, -87, -10, 11, 59, 12, -56, 82],
+    [0.860, 0, 0, -50, -12, 20, 82, -12, -40, 80],
+  ]
+);
+
+const BASKETBALL_LEG_TRACK = poseTrack(
+  [
+    'pelvisPitch',
+    'spineFlex',
+    'thoraxFlex',
+    'leftHipPitch',
+    'leftKneeFlex',
+    'leftAnkleDorsi',
+    'rightHipPitch',
+    'rightKneeFlex',
+    'rightAnkleDorsi',
+  ],
+  [
+    [0.00, 14, 10, 6, -38, 52, 16, -36, 50, 16],
+    [0.20, 22, 14, 8, -64, 86, 25, -62, 84, 25],
+    [0.37, 4, 2, -2, -12, 18, -28, -10, 16, -30],
+    [0.48, -2, -2, -4, -10, 14, -30, -12, 16, -30],
+    [0.59, 8, 5, 3, -22, 28, -8, -24, 30, -8],
+    [0.69, 18, 12, 8, -58, 80, 24, -58, 80, 24],
+    [0.86, 15, 10, 6, -42, 58, 18, -40, 56, 18],
+  ]
+);
+
+// 3. Tennis: monotone periodic timing warp (exact slope 5 at .54 -> ~18.1 m/s pro forehand whip!)
+const TENNIS_PHASE_DELTA = scalarTrack([
+  [0.00, 0.00],
+  [0.22, 0.00],
+  [0.40, 0.00],
+  [0.49, -0.04],
+  [0.53, -0.04],
+  [0.54, 0.00],
+  [0.55, 0.04],
+  [0.62, 0.04],
+  [0.74, -0.02],
+  [0.88, 0.00],
+]);
+
+// 4. Padel: compact back-glass forehand preparation & crisp forward contact
+const PADEL_TECH_TRACK = poseTrack(
+  ['pelvisYaw', 'spineTwist', 'thoraxTwist', 'rightShoulderPitch', 'rightElbowFlex'],
+  [
+    [0.00, 0, 0, 0, -34, 96],
+    [0.24, -22, -8, -12, 14, 76],
+    [0.42, 2, -6, -8, -14, 65],
+    [0.54, 17, 6, 9, -54, 34],
+    [0.74, 29, 8, 12, -73, 73],
+    [0.88, 9, 3, 4, -38, 92],
+  ]
+);
+
+// 5. Golf: constraint-tested pelvis height/shift, trail forefoot pivot, and 57-deg swing plane phi(p)
+const GOLF_PELVIS_Y_TRACK = scalarTrack([
+  [0.00, 0.883],
+  [0.24, 0.872],
+  [0.42, 0.860],
+  [0.54, 0.882],
+  [0.68, 0.893],
+  [0.76, 0.892],
+  [0.90, 0.881],
+]);
+const GOLF_PELVIS_X_TRACK = scalarTrack([
+  [0.00, 0.000],
+  [0.24, -0.042],
+  [0.42, 0.010],
+  [0.54, 0.057],
+  [0.76, 0.092],
+  [0.90, 0.024],
+]);
+const GOLF_TRAIL_FOOT_PITCH_TRACK = scalarTrack([
+  [0.00, 0],
+  [0.24, 0],
+  [0.42, 5],
+  [0.54, 16],
+  [0.68, 33],
+  [0.76, 39],
+  [0.90, 9],
+]);
+const GOLF_TRAIL_FOOT_YAW_TRACK = scalarTrack([
+  [0.00, -9],
+  [0.24, -12],
+  [0.42, -4],
+  [0.54, 13],
+  [0.68, 39],
+  [0.76, 53],
+  [0.90, 12],
+]);
+const GOLF_CLUB_PHI_TRACK = scalarTrack([
+  [0.000, 3],
+  [0.080, -8],
+  [0.270, -112],
+  [0.370, -163],
+  [0.440, -115],
+  [0.524, -42],
+  [0.540, 4],
+  [0.558, 53],
+  [0.640, 127],
+  [0.750, 158],
+  [0.840, 156],
+  [0.950, 9],
+]);
+
+export function sampleGolfTrack(phase01: number): {
+  pelvisY: number;
+  pelvisX: number;
+  trailFootPitchDeg: number;
+  trailFootYawDeg: number;
+  clubPhiDeg: number;
+} {
+  const p = wrap01(phase01);
+  return {
+    pelvisY: GOLF_PELVIS_Y_TRACK(p),
+    pelvisX: GOLF_PELVIS_X_TRACK(p),
+    trailFootPitchDeg: GOLF_TRAIL_FOOT_PITCH_TRACK(p),
+    trailFootYawDeg: GOLF_TRAIL_FOOT_YAW_TRACK(p),
+    clubPhiDeg: GOLF_CLUB_PHI_TRACK(p),
+  };
+}
+
+// 6. Running: symmetric bilateral fast upright stride (paw-back touchdown under hip, yielding knee, folded heel!)
+const RUN_HIP_TRACK = scalarTrack([
+  [0.00, -16],
+  [0.09, -6],
+  [0.20, 13],
+  [0.26, 20],
+  [0.40, 13],
+  [0.50, -9],
+  [0.63, -51],
+  [0.74, -67],
+  [0.86, -53],
+  [0.94, -33],
+]);
+const RUN_KNEE_TRACK = scalarTrack([
+  [0.00, 22],
+  [0.09, 34],
+  [0.20, 25],
+  [0.26, 47],
+  [0.40, 99],
+  [0.50, 103],
+  [0.63, 87],
+  [0.74, 82],
+  [0.86, 43],
+  [0.94, 24],
+]);
+const RUN_ANKLE_TRACK = scalarTrack([
+  [0.00, 6],
+  [0.09, 14],
+  [0.20, -20],
+  [0.26, -25],
+  [0.40, -12],
+  [0.50, -2],
+  [0.63, 7],
+  [0.74, 9],
+  [0.86, 9],
+  [0.94, 7],
+]);
+const RUN_SH_PITCH_TRACK = scalarTrack([
+  [0.00, 30],
+  [0.09, 16],
+  [0.20, -20],
+  [0.26, -31],
+  [0.40, -40],
+  [0.50, -37],
+  [0.63, -14],
+  [0.74, 10],
+  [0.86, 28],
+  [0.94, 34],
+]);
+const RUN_ELBOW_TRACK = scalarTrack([
+  [0.00, 78],
+  [0.09, 84],
+  [0.20, 96],
+  [0.26, 97],
+  [0.40, 103],
+  [0.50, 104],
+  [0.63, 95],
+  [0.74, 89],
+  [0.86, 83],
+  [0.94, 77],
+]);
+
+// 7. Cycling: unified exact 34-deg BDC law-of-cosines solver shared by evaluateSportFrame & 3D IK!
+export function computeCyclingFittedKneeRad(
+  phase01: number,
+  sideSign: number,
+  derived: DerivedAnthropometry
+): number {
+  const H = derived.heightScale;
+  const T = derived.segmentThicknessScale;
+  const W = derived.pelvisWidthScale;
+  const th = wrap01(phase01) * TAU;
+  const crankR = Math.max(0.145, Math.min(0.175, 0.165 * H));
+  const cX = 0;
+  const cY = -0.03644;
+  const cZ = 0.10104;
+
+  // BDC fit for hip position (matches wholeBodyModel.ts fitBikeForProfile identically!)
+  const betaBDC = 18 * DEG;
+  const bBDC = Math.atan2(T * Math.sin(betaBDC), H * Math.cos(betaBDC));
+  const cleatYBdc = 0.34 - crankR + 0.013 * Math.cos(betaBDC);
+  const cleatZBdc = 0.02 + 0.013 * Math.sin(betaBDC);
+  const ankleXBdc = 0.095 / T;
+  const ankleYBdc = cleatYBdc / H - (cY * Math.cos(bBDC) - cZ * Math.sin(bBDC));
+  const ankleZBdc = cleatZBdc / T - (cY * Math.sin(bBDC) + cZ * Math.cos(bBDC));
+  const hipXBdc = 0.098 * W;
+  const hipZBdc = 0.02 / T - 0.17;
+  const d2Bdc = 0.425 * 0.425 + 0.405 * 0.405 + 2 * 0.425 * 0.405 * Math.cos(34 * DEG);
+  const hipYBdc =
+    ankleYBdc +
+    Math.sqrt(
+      Math.max(
+        0.05,
+        d2Bdc -
+          (hipXBdc - ankleXBdc) * (hipXBdc - ankleXBdc) -
+          (hipZBdc - ankleZBdc) * (hipZBdc - ankleZBdc)
+      )
+    );
+
+  // Live crank position for requested side (+1 left, -1 right)
+  const c = sideSign * Math.cos(th);
+  const v = sideSign * Math.sin(th);
+  const beta = (10 - 8 * c + 4 * v) * DEG;
+  const pX = sideSign * 0.095;
+  const pY = 0.34 + crankR * c + 0.013 * Math.cos(beta);
+  const pZ = 0.02 + crankR * v + 0.013 * Math.sin(beta);
+  const b = Math.atan2(T * Math.sin(beta), H * Math.cos(beta));
+  const aX = pX / T - cX;
+  const aY = pY / H - (cY * Math.cos(b) - cZ * Math.sin(b));
+  const aZ = pZ / T - (cY * Math.sin(b) + cZ * Math.cos(b));
+
+  const hX = sideSign * hipXBdc;
+  const d2 = (aX - hX) * (aX - hX) + (aY - hipYBdc) * (aY - hipYBdc) + (aZ - hipZBdc) * (aZ - hipZBdc);
+  const cosK = Math.max(-1, Math.min(1, (d2 - 0.425 * 0.425 - 0.405 * 0.405) / (2 * 0.425 * 0.405)));
+  return Math.acos(cosK);
+}
+
+// 8. Swimming (Front Crawl): cyclic 3D wrist & elbow-pole landmark table for true high-elbow pull & over-water clearance!
+const CRAWL_WRIST_DX = scalarTrack([
+  [0.00, -0.015], [0.10, 0.015], [0.21, 0.015], [0.32, 0.015], [0.43, 0.040],
+  [0.52, 0.045], [0.64, 0.150], [0.76, 0.180], [0.88, 0.120], [0.95, 0.050],
+]);
+const CRAWL_WRIST_Y = scalarTrack([
+  [0.00, 0.820], [0.10, 0.690], [0.21, 0.480], [0.32, 0.480], [0.43, 0.570],
+  [0.52, 0.780], [0.64, 0.920], [0.76, 0.940], [0.88, 0.940], [0.95, 0.890],
+]);
+const CRAWL_WRIST_DZ = scalarTrack([
+  [0.00, 0.500], [0.10, 0.460], [0.21, 0.310], [0.32, 0.050], [0.43, -0.290],
+  [0.52, -0.470], [0.64, -0.270], [0.76, 0.040], [0.88, 0.310], [0.95, 0.450],
+]);
+const CRAWL_ELBOW_DX = scalarTrack([
+  [0.00, 0.015], [0.10, 0.075], [0.21, 0.160], [0.32, 0.160], [0.43, 0.150],
+  [0.52, 0.120], [0.64, 0.200], [0.76, 0.220], [0.88, 0.190], [0.95, 0.100],
+]);
+const CRAWL_ELBOW_Y = scalarTrack([
+  [0.00, 0.840], [0.10, 0.766], [0.21, 0.680], [0.32, 0.610], [0.43, 0.650],
+  [0.52, 0.870], [0.64, 1.080], [0.76, 1.130], [0.88, 1.060], [0.95, 0.960],
+]);
+const CRAWL_ELBOW_DZ = scalarTrack([
+  [0.00, 0.270], [0.10, 0.255], [0.21, 0.180], [0.32, 0.025], [0.43, -0.180],
+  [0.52, -0.250], [0.64, -0.140], [0.76, 0.050], [0.88, 0.200], [0.95, 0.250],
+]);
+
+export function sampleCrawlIkTrack(uPhase: number): {
+  wristDx: number;
+  wristY: number;
+  wristDz: number;
+  elbowDx: number;
+  elbowY: number;
+  elbowDz: number;
+} {
+  const u = wrap01(uPhase);
+  return {
+    wristDx: CRAWL_WRIST_DX(u),
+    wristY: CRAWL_WRIST_Y(u),
+    wristDz: CRAWL_WRIST_DZ(u),
+    elbowDx: CRAWL_ELBOW_DX(u),
+    elbowY: CRAWL_ELBOW_Y(u),
+    elbowDz: CRAWL_ELBOW_DZ(u),
+  };
+}
+
+// 9. Breaststroke: true ankle turnout & eversion during whip-kick catch (.43..0.77)
+const BREAST_ANKLE_TURN_TRACK = scalarTrack([
+  [0.00, 0],
+  [0.43, 4],
+  [0.56, 23],
+  [0.64, 26],
+  [0.77, 3],
+  [0.84, 0],
+]);
+const BREAST_ANKLE_EV_TRACK = scalarTrack([
+  [0.00, 0],
+  [0.43, 2],
+  [0.56, 9],
+  [0.64, 10],
+  [0.77, 2],
+  [0.84, 0],
+]);
+
+export function sampleBreaststrokeAnkle(phase01: number): {
+  turnDeg: number;
+  eversionDeg: number;
+} {
+  const p = wrap01(phase01);
+  return {
+    turnDeg: BREAST_ANKLE_TURN_TRACK(p),
+    eversionDeg: BREAST_ANKLE_EV_TRACK(p),
+  };
+}
+
+// 10. Weightlifting: neutral braced trunk + deep 122-deg knee squat track (paired with exact bar-over-midfoot IK!)
+const SQUAT_TECH_TRACK = poseTrack(
+  ['leftKneeFlex', 'rightKneeFlex', 'pelvisPitch', 'spineFlex', 'thoraxFlex', 'headPitch'],
+  [
+    [0.00, 9, 9, 6, 2, 1, -4],
+    [0.12, 12, 12, 7, 2, 1, -5],
+    [0.30, 72, 72, 25, 3, 2, -14],
+    [0.50, 122, 122, 33, 3, 2, -20],
+    [0.59, 99, 99, 31, 3, 2, -18],
+    [0.72, 59, 59, 23, 3, 2, -13],
+    [0.90, 9, 9, 6, 2, 1, -4],
+  ]
+);
+
+// 11. Volleyball: retimed .39 takeoff / .46 bow-and-arrow / .54 high open-hand contact / .69 touchdown / .77 landing
+const VOLLEYBALL_UPPER_TRACK = poseTrack(
+  [
+    'pelvisPitch',
+    'spineFlex',
+    'thoraxFlex',
+    'pelvisYaw',
+    'spineTwist',
+    'thoraxTwist',
+    'rightShoulderPitch',
+    'rightShoulderRoll',
+    'rightShoulderYaw',
+    'rightElbowFlex',
+    'rightWristFlex',
+    'leftShoulderPitch',
+    'leftElbowFlex',
+  ],
+  [
+    [0.000, 12, 8, 5, -12, 0, 12, 48, -18, 0, 20, 0, 44, 18],
+    [0.300, 17, 7, 5, -13, 0, 4, 50, -14, 0, 18, 0, 52, 18],
+    [0.390, 4, 2, 0, -12, 0, 1, -101, -19, 8, 49, -6, -106, 22],
+    [0.460, -5, -3, -5, -19, 0, -14, -98, -56, 42, 99, -17, -132, 18],
+    [0.503, -2, -2, -2, -19, 0, -9, -122, -45, 15, 72, -13, -96, 42],
+    [0.540, 0, 2, 3, -14, 0, 1, -145, -16, -2, 18, -2, -54, 65],
+    [0.575, 5, 4, 4, -5, 0, 9, -139, -13, 4, 11, 26, -28, 85],
+    [0.690, 9, 5, 5, 0, 0, 12, -73, -15, 8, 40, 20, -26, 68],
+    [0.770, 14, 7, 5, -4, 0, 8, -35, -16, 4, 52, 10, -30, 52],
+    [0.900, 10, 5, 4, -8, 0, 2, 5, -14, 0, 30, 0, 4, 26],
+  ]
+);
+
+const VOLLEYBALL_LEG_TRACK = poseTrack(
+  ['leftHipPitch', 'leftKneeFlex', 'leftAnkleDorsi', 'rightHipPitch', 'rightKneeFlex', 'rightAnkleDorsi'],
+  [
+    [0.00, -48, 66, 18, -46, 64, 16],
+    [0.30, -64, 82, 24, -62, 80, 22],
+    [0.39, -10, 16, -30, -8, 16, -30],
+    [0.46, 16, 58, -28, 18, 62, -28],
+    [0.54, -18, 22, -24, -16, 20, -24],
+    [0.69, -24, 30, -8, -24, 30, -8],
+    [0.77, -64, 86, 24, -64, 86, 24],
+    [0.90, -42, 56, 16, -40, 54, 16],
+  ]
+);
+
+// 12. Rowing: true Concept2 Legs->Back->Arms drive & Arms->Back->Legs recovery (12 deg straight arms at catch -> 94 deg finish!)
+const ROWING_TECH_TRACK = poseTrack(
+  ['leftKneeFlex', 'rightKneeFlex', 'pelvisPitch', 'spineFlex', 'thoraxFlex', 'leftElbowFlex', 'rightElbowFlex'],
+  [
+    [0.00, 116, 116, 17, 3, 2, 12, 12],
+    [0.15, 66, 66, 17, 3, 2, 12, 12],
+    [0.23, 31, 31, 9, 3, 2, 15, 15],
+    [0.29, 17, 17, -4, 2, 1, 39, 39],
+    [0.35, 15, 15, -14, 2, 1, 94, 94],
+    [0.43, 15, 15, -14, 2, 1, 20, 20],
+    [0.48, 15, 15, -10, 2, 1, 12, 12],
+    [0.57, 16, 16, 16, 3, 2, 12, 12],
+    [0.78, 72, 72, 17, 3, 2, 12, 12],
+  ]
+);
+
+// 13. Boxing: tucked head, rear forefoot pivot & cheek-hugging high-guard IK weights
+const BOXING_HEAD_TRACK = poseTrack(
+  ['headPitch', 'headRoll'],
+  [
+    [0.00, 5, 0],
+    [0.18, 5, 2],
+    [0.32, 6, 2],
+    [0.48, 5, -3],
+    [0.68, 6, -2],
+    [0.84, 5, 0],
+  ]
+);
+const BOXING_RFOOT_YAW_TRACK = scalarTrack([
+  [0.00, -12], [0.18, -12], [0.32, -10], [0.48, 9], [0.68, -4], [0.84, -12],
+]);
+const BOXING_RFOOT_PITCH_TRACK = scalarTrack([
+  [0.00, 5], [0.18, 6], [0.32, 7], [0.48, 17], [0.68, 8], [0.84, 5],
+]);
+const BOXING_LGUARD_W_TRACK = scalarTrack([
+  [0.00, 0.85], [0.18, 0.00], [0.32, 0.85], [0.48, 0.90], [0.68, 0.85], [0.84, 0.85],
+]);
+const BOXING_RGUARD_W_TRACK = scalarTrack([
+  [0.00, 0.85], [0.18, 0.90], [0.32, 0.85], [0.48, 0.00], [0.68, 0.85], [0.84, 0.85],
+]);
+
+export function sampleBoxingGuardTrack(phase01: number): {
+  rightFootYawDeg: number;
+  rightFootPitchDeg: number;
+  leftGuardW: number;
+  rightGuardW: number;
+} {
+  const p = wrap01(phase01);
+  return {
+    rightFootYawDeg: BOXING_RFOOT_YAW_TRACK(p),
+    rightFootPitchDeg: BOXING_RFOOT_PITCH_TRACK(p),
+    leftGuardW: Math.max(0, Math.min(1, BOXING_LGUARD_W_TRACK(p))),
+    rightGuardW: Math.max(0, Math.min(1, BOXING_RGUARD_W_TRACK(p))),
+  };
 }
 
 // =========================================================================
@@ -883,63 +1390,99 @@ const GOLF_KEYS: PoseKeyframe[] = [
 
 const BREASTSTROKE_KEYS: PoseKeyframe[] = [
   {
-    // 0.00: Streamlined horizontal glide (arms straight ahead, legs straight & squeezed together, toes pointed!)
+    // 0.00: Streamlined horizontal glide (arms straight ahead 105mm spacing, ankles squeezed 77mm, zero hand clash!)
     t: 0.0,
     v: {
-      pelvisY: 0.90, pelvisPitch: 88, spineFlex: 0, thoraxFlex: 0, headPitch: -10,
-      leftClavicleElev: 18, rightClavicleElev: 18,
-      leftShoulderPitch: -176, leftShoulderRoll: 6, leftShoulderYaw: -8, leftElbowFlex: 8, leftHandGrip: 0.14,
-      rightShoulderPitch: -176, rightShoulderRoll: -6, rightShoulderYaw: 8, rightElbowFlex: 8, rightHandGrip: 0.14,
-      leftHipPitch: 6, leftHipRoll: 2, leftKneeFlex: 8, leftAnkleDorsi: -42,
-      rightHipPitch: 6, rightHipRoll: -2, rightKneeFlex: 8, rightAnkleDorsi: -42,
-    },
-  },
-  {
-    // 0.24: Wide Symmetric Outsweep & High-Elbow Catch! Upper chest begins rising for breath!
-    t: 0.24,
-    v: {
-      pelvisY: 0.91, pelvisPitch: 82, spineFlex: -6, thoraxFlex: -8, headPitch: -22,
+      pelvisY: 0.77, pelvisPitch: 89, spineFlex: 0, thoraxFlex: 0, headPitch: -3,
       leftClavicleElev: 12, rightClavicleElev: 12,
-      leftShoulderPitch: -134, leftShoulderRoll: 48, leftShoulderYaw: -112, leftElbowFlex: 42, leftHandGrip: 0.16,
-      rightShoulderPitch: -134, rightShoulderRoll: -48, rightShoulderYaw: 112, rightElbowFlex: 42, rightHandGrip: 0.16,
-      leftHipPitch: 4, leftHipRoll: 3, leftKneeFlex: 14, leftAnkleDorsi: -36,
-      rightHipPitch: 4, rightHipRoll: -3, rightKneeFlex: 14, rightAnkleDorsi: -36,
+      leftShoulderPitch: -175, leftShoulderRoll: -2, leftShoulderYaw: -10, leftElbowFlex: 8, leftHandGrip: 0.08,
+      rightShoulderPitch: -175, rightShoulderRoll: 2, rightShoulderYaw: 10, rightElbowFlex: 8, rightHandGrip: 0.08,
+      leftHipPitch: 2, leftHipRoll: -4, leftHipYaw: -1, leftKneeFlex: 7, leftAnkleDorsi: -28,
+      rightHipPitch: 2, rightHipRoll: 4, rightHipYaw: 1, rightKneeFlex: 7, rightAnkleDorsi: -28,
     },
   },
   {
-    // 0.42: Powerful Insweep Under Chest + Breath Lift! Elbows bent 94 deg, hands sweep together under chin!
-    t: 0.42,
+    // 0.15: Early symmetric outsweep initiation while legs remain streamlined
+    t: 0.15,
     v: {
-      pelvisY: 0.94, pelvisPitch: 74, spineFlex: -10, thoraxFlex: -14, headPitch: -28,
-      leftClavicleElev: 4, rightClavicleElev: 4,
-      leftShoulderPitch: -74, leftShoulderRoll: 18, leftShoulderYaw: -88, leftElbowFlex: 94, leftHandGrip: 0.16,
-      rightShoulderPitch: -74, rightShoulderRoll: -18, rightShoulderYaw: 88, rightElbowFlex: 94, rightHandGrip: 0.16,
-      leftHipPitch: -28, leftHipRoll: 14, leftHipYaw: -10, leftKneeFlex: 86, leftAnkleDorsi: -6,
-      rightHipPitch: -28, rightHipRoll: -14, rightHipYaw: 10, rightKneeFlex: 86, rightAnkleDorsi: -6,
+      pelvisY: 0.77, pelvisPitch: 87, spineFlex: -1, thoraxFlex: -1, headPitch: -2,
+      leftClavicleElev: 12, rightClavicleElev: 12,
+      leftShoulderPitch: -160, leftShoulderRoll: 25, leftShoulderYaw: -40, leftElbowFlex: 15, leftHandGrip: 0.08,
+      rightShoulderPitch: -160, rightShoulderRoll: -25, rightShoulderYaw: 40, rightElbowFlex: 15, rightHandGrip: 0.08,
+      leftHipPitch: 2, leftHipRoll: -3, leftHipYaw: 0, leftKneeFlex: 8, leftAnkleDorsi: -27,
+      rightHipPitch: 2, rightHipRoll: 3, rightHipYaw: 0, rightKneeFlex: 8, rightAnkleDorsi: -27,
     },
   },
   {
-    // 0.58: Forward Arm Shoot + Frog Kick Catch! Knees abducted, feet everted & dorsiflexed +18 deg ready to whip!
-    t: 0.58,
+    // 0.30: Wide high-elbow outsweep catch, chest rising gently toward surface
+    t: 0.30,
     v: {
-      pelvisY: 0.91, pelvisPitch: 84, spineFlex: -2, thoraxFlex: -2, headPitch: -12,
-      leftClavicleElev: 14, rightClavicleElev: 14,
-      leftShoulderPitch: -146, leftShoulderRoll: 10, leftShoulderYaw: -64, leftElbowFlex: 36, leftHandGrip: 0.14,
-      rightShoulderPitch: -146, rightShoulderRoll: -10, rightShoulderYaw: 64, rightElbowFlex: 36, rightHandGrip: 0.14,
-      leftHipPitch: -42, leftHipRoll: 24, leftHipYaw: -18, leftKneeFlex: 112, leftAnkleDorsi: 18,
-      rightHipPitch: -42, rightHipRoll: -24, rightHipYaw: 18, rightKneeFlex: 112, rightAnkleDorsi: 18,
+      pelvisY: 0.77, pelvisPitch: 83, spineFlex: -2, thoraxFlex: -3, headPitch: -3,
+      leftClavicleElev: 12, rightClavicleElev: 12,
+      leftShoulderPitch: -121, leftShoulderRoll: 45, leftShoulderYaw: -78, leftElbowFlex: 48, leftHandGrip: 0.08,
+      rightShoulderPitch: -121, rightShoulderRoll: -45, rightShoulderYaw: 78, rightElbowFlex: 48, rightHandGrip: 0.08,
+      leftHipPitch: -4, leftHipRoll: 4, leftHipYaw: 0, leftKneeFlex: 22, leftAnkleDorsi: -18,
+      rightHipPitch: -4, rightHipRoll: -4, rightHipYaw: 0, rightKneeFlex: 22, rightAnkleDorsi: -18,
     },
   },
   {
-    // 0.76: Explosive Whip-Kick Snap & Streamlined Acceleration! Arms locked forward, legs whip straight together!
-    t: 0.76,
+    // 0.43: Controlled insweep in front of chest + realistic breath height (.932m) while heels draw toward glutes (0 hand intersection!)
+    t: 0.43,
     v: {
-      pelvisY: 0.90, pelvisPitch: 88, spineFlex: 0, thoraxFlex: 0, headPitch: -10,
-      leftClavicleElev: 18, rightClavicleElev: 18,
-      leftShoulderPitch: -176, leftShoulderRoll: 6, leftShoulderYaw: -8, leftElbowFlex: 8, leftHandGrip: 0.14,
-      rightShoulderPitch: -176, rightShoulderRoll: -6, rightShoulderYaw: 8, rightElbowFlex: 8, rightHandGrip: 0.14,
-      leftHipPitch: 4, leftHipRoll: 4, leftHipYaw: 0, leftKneeFlex: 12, leftAnkleDorsi: -40,
-      rightHipPitch: 4, rightHipRoll: -4, rightHipYaw: 0, rightKneeFlex: 12, rightAnkleDorsi: -40,
+      pelvisY: 0.77, pelvisPitch: 79, spineFlex: -3, thoraxFlex: -4, headPitch: -4,
+      leftClavicleElev: 12, rightClavicleElev: 12,
+      leftShoulderPitch: -84, leftShoulderRoll: 30, leftShoulderYaw: -68, leftElbowFlex: 88, leftHandGrip: 0.08,
+      rightShoulderPitch: -84, rightShoulderRoll: -30, rightShoulderYaw: 68, rightElbowFlex: 88, rightHandGrip: 0.08,
+      leftHipPitch: -16, leftHipRoll: 9, leftHipYaw: -4, leftKneeFlex: 61, leftAnkleDorsi: -4,
+      rightHipPitch: -16, rightHipRoll: -9, rightHipYaw: 4, rightKneeFlex: 61, rightAnkleDorsi: -4,
+    },
+  },
+  {
+    // 0.56: Forward arm shoot + frog whip-kick catch (ankles dorsiflexed +14 deg & everted/turned out!)
+    t: 0.56,
+    v: {
+      pelvisY: 0.77, pelvisPitch: 85, spineFlex: -1, thoraxFlex: -1, headPitch: -3,
+      leftClavicleElev: 12, rightClavicleElev: 12,
+      leftShoulderPitch: -142, leftShoulderRoll: 14, leftShoulderYaw: -48, leftElbowFlex: 42, leftHandGrip: 0.08,
+      rightShoulderPitch: -142, rightShoulderRoll: -14, rightShoulderYaw: 48, rightElbowFlex: 42, rightHandGrip: 0.08,
+      leftHipPitch: -30, leftHipRoll: 14, leftHipYaw: -10, leftKneeFlex: 103, leftAnkleDorsi: 14,
+      rightHipPitch: -30, rightHipRoll: -14, rightHipYaw: 10, rightKneeFlex: 103, rightAnkleDorsi: 14,
+    },
+  },
+  {
+    // 0.64: Arms streamlined ahead BEFORE peak kick propulsion begins (classic Olympic overlap!)
+    t: 0.64,
+    v: {
+      pelvisY: 0.77, pelvisPitch: 88, spineFlex: 0, thoraxFlex: 0, headPitch: -3,
+      leftClavicleElev: 12, rightClavicleElev: 12,
+      leftShoulderPitch: -169, leftShoulderRoll: 2, leftShoulderYaw: -19, leftElbowFlex: 16, leftHandGrip: 0.08,
+      rightShoulderPitch: -169, rightShoulderRoll: -2, rightShoulderYaw: 19, rightElbowFlex: 16, rightHandGrip: 0.08,
+      leftHipPitch: -24, leftHipRoll: 14, leftHipYaw: -8, leftKneeFlex: 89, leftAnkleDorsi: 15,
+      rightHipPitch: -24, rightHipRoll: -14, rightHipYaw: 8, rightKneeFlex: 89, rightAnkleDorsi: 15,
+    },
+  },
+  {
+    // 0.77: Whip-kick leg closure & ankle plantarflexion snap into fast glide
+    t: 0.77,
+    v: {
+      pelvisY: 0.77, pelvisPitch: 89, spineFlex: 0, thoraxFlex: 0, headPitch: -3,
+      leftClavicleElev: 12, rightClavicleElev: 12,
+      leftShoulderPitch: -175, leftShoulderRoll: -2, leftShoulderYaw: -10, leftElbowFlex: 8, leftHandGrip: 0.08,
+      rightShoulderPitch: -175, rightShoulderRoll: 2, rightShoulderYaw: 10, rightElbowFlex: 8, rightHandGrip: 0.08,
+      leftHipPitch: -3, leftHipRoll: 2, leftHipYaw: 0, leftKneeFlex: 18, leftAnkleDorsi: -22,
+      rightHipPitch: -3, rightHipRoll: -2, rightHipYaw: 0, rightKneeFlex: 18, rightAnkleDorsi: -22,
+    },
+  },
+  {
+    // 0.84: Sustained streamlined glide duration before next catch
+    t: 0.84,
+    v: {
+      pelvisY: 0.77, pelvisPitch: 89, spineFlex: 0, thoraxFlex: 0, headPitch: -3,
+      leftClavicleElev: 12, rightClavicleElev: 12,
+      leftShoulderPitch: -175, leftShoulderRoll: -2, leftShoulderYaw: -10, leftElbowFlex: 8, leftHandGrip: 0.08,
+      rightShoulderPitch: -175, rightShoulderRoll: 2, rightShoulderYaw: 10, rightElbowFlex: 8, rightHandGrip: 0.08,
+      leftHipPitch: 2, leftHipRoll: -4, leftHipYaw: -1, leftKneeFlex: 7, leftAnkleDorsi: -28,
+      rightHipPitch: 2, rightHipRoll: 4, rightHipYaw: 1, rightKneeFlex: 7, rightAnkleDorsi: -28,
     },
   },
 ];
@@ -1283,7 +1826,7 @@ const BOXING_KEYS: PoseKeyframe[] = [
       leftHipPitch: -24, leftHipRoll: 4, leftKneeFlex: 26, leftAnkleDorsi: 8,
       rightHipPitch: -4, rightHipRoll: -4, rightHipYaw: 24, rightKneeFlex: 34, rightAnkleDorsi: -26,
       leftShoulderPitch: -56, leftShoulderRoll: 8, leftShoulderYaw: -24, leftElbowFlex: 130, leftHandGrip: 1.0,
-      rightShoulderPitch: -90, rightShoulderRoll: -6, rightShoulderYaw: -38, rightElbowFlex: 8, rightForearmTwist: -86, rightWristFlex: 4, rightHandGrip: 1.0,
+      rightShoulderPitch: -86, rightShoulderRoll: -6, rightShoulderYaw: -38, rightElbowFlex: 8, rightForearmTwist: -86, rightWristFlex: 4, rightHandGrip: 1.0,
     },
   },
   {
@@ -1354,37 +1897,120 @@ function solveSagittalLegIK(
 
 export function evaluateSportPose(
   sportId: SportId,
-  rawPhase: number
+  rawPhase: number,
+  heightScale = 1.0
 ): SportPoseAngles {
   const p = wrap01(rawPhase);
   const th = p * TAU;
+  const H = Math.max(0.75, Math.min(1.25, heightScale));
 
   switch (sportId) {
-    case 'football':
-      return sampleCyclicKeyframes(FOOTBALL_KEYS, p);
-    case 'basketball':
-      return sampleCyclicKeyframes(BASKETBALL_KEYS, p);
-    case 'tennis':
-      return sampleCyclicKeyframes(TENNIS_KEYS, p);
-    case 'padel':
-      return sampleCyclicKeyframes(PADEL_KEYS, p);
-    case 'golf':
-      return sampleCyclicKeyframes(GOLF_KEYS, p);
-    case 'breaststroke':
-      return sampleCyclicKeyframes(BREASTSTROKE_KEYS, p);
-    case 'running':
-      return sampleCyclicKeyframes(RUNNING_KEYS, p);
-    case 'weightlifting':
-      return sampleCyclicKeyframes(WEIGHTLIFTING_KEYS, p);
-    case 'volleyball':
-      return sampleCyclicKeyframes(VOLLEYBALL_KEYS, p);
-    case 'rowing':
-      return sampleCyclicKeyframes(ROWING_KEYS, p);
-    case 'boxing':
-      return sampleCyclicKeyframes(BOXING_KEYS, p);
+    case 'football': {
+      const pose = sampleCyclicKeyframes(FOOTBALL_KEYS, p);
+      FOOTBALL_TECH_TRACK(pose, p);
+      return pose;
+    }
+    case 'basketball': {
+      const pose = sampleCyclicKeyframes(BASKETBALL_KEYS, p);
+      BASKETBALL_ARM_TRACK(pose, p);
+      BASKETBALL_LEG_TRACK(pose, p);
+      // True ballistic open-flight interval [.37, .59] at naturalHz = 0.50 -> 0.44s flight (0.237m gravity apex!)
+      if (p > 0.37 && p < 0.59) {
+        const u = (p - 0.37) / (0.59 - 0.37);
+        const dtAir = (0.59 - 0.37) / SPORT_CONFIGS.basketball.naturalHz;
+        pose.airborneHeight = 0.5 * 9.81 * dtAir * dtAir * u * (1 - u);
+      } else {
+        pose.airborneHeight = 0;
+      }
+      return pose;
+    }
+    case 'tennis': {
+      // Monotone periodic timing warp giving exact 5x whip slope right through .54 contact (~18.1 m/s!)
+      const authoredP = wrap01(p + TENNIS_PHASE_DELTA(p));
+      const pose = sampleCyclicKeyframes(TENNIS_KEYS, authoredP);
+      pose.propProgress = p;
+      return pose;
+    }
+    case 'padel': {
+      const pose = sampleCyclicKeyframes(PADEL_KEYS, p);
+      PADEL_TECH_TRACK(pose, p);
+      return pose;
+    }
+    case 'golf': {
+      const pose = sampleCyclicKeyframes(GOLF_KEYS, p);
+      pose.pelvisY = GOLF_PELVIS_Y_TRACK(p);
+      pose.pelvisZ = 0;
+      return pose;
+    }
+    case 'breaststroke': {
+      const pose = sampleCyclicKeyframes(BREASTSTROKE_KEYS, p);
+      pose.pelvisY = 0.86 / H - 0.09;
+      return pose;
+    }
+    case 'running': {
+      // Symmetric bilateral fast upright stride (paw-back touchdown under hip, yielding knee, folded heel, true ballistic flight!)
+      const pose = sampleCyclicKeyframes(RUNNING_KEYS, p);
+      const uL = p;
+      const uR = wrap01(p + 0.5);
+      pose.pelvisPitch = 8 * DEG;
+      pose.spineFlex = 3 * DEG;
+      pose.thoraxFlex = 2 * DEG;
+      pose.leftHipPitch = RUN_HIP_TRACK(uL) * DEG;
+      pose.leftKneeFlex = RUN_KNEE_TRACK(uL) * DEG;
+      pose.leftAnkleDorsi = RUN_ANKLE_TRACK(uL) * DEG;
+      pose.leftShoulderPitch = RUN_SH_PITCH_TRACK(uL) * DEG;
+      pose.leftElbowFlex = RUN_ELBOW_TRACK(uL) * DEG;
+      pose.rightHipPitch = RUN_HIP_TRACK(uR) * DEG;
+      pose.rightKneeFlex = RUN_KNEE_TRACK(uR) * DEG;
+      pose.rightAnkleDorsi = RUN_ANKLE_TRACK(uR) * DEG;
+      pose.rightShoulderPitch = RUN_SH_PITCH_TRACK(uR) * DEG;
+      pose.rightElbowFlex = RUN_ELBOW_TRACK(uR) * DEG;
+      // Support intervals [0, .20] and [.50, .70]; ballistic flight in (.20, .50) and (.70, 1.00)
+      const hz = SPORT_CONFIGS.running.naturalHz;
+      if (p > 0.20 && p < 0.50) {
+        const u = (p - 0.20) / 0.30;
+        const dtAir = 0.30 / hz;
+        pose.airborneHeight = 0.5 * 9.81 * dtAir * dtAir * u * (1 - u);
+      } else if (p > 0.70 && p < 1.00) {
+        const u = (p - 0.70) / 0.30;
+        const dtAir = 0.30 / hz;
+        pose.airborneHeight = 0.5 * 9.81 * dtAir * dtAir * u * (1 - u);
+      } else {
+        pose.airborneHeight = 0;
+      }
+      return pose;
+    }
+    case 'weightlifting': {
+      const pose = sampleCyclicKeyframes(WEIGHTLIFTING_KEYS, p);
+      SQUAT_TECH_TRACK(pose, p);
+      return pose;
+    }
+    case 'volleyball': {
+      const pose = sampleCyclicKeyframes(VOLLEYBALL_KEYS, p);
+      VOLLEYBALL_UPPER_TRACK(pose, p);
+      VOLLEYBALL_LEG_TRACK(pose, p);
+      // True ballistic flight [.39, .69] at 0.52 Hz (0.577 s flight -> ~0.41 m apex!)
+      if (p > 0.39 && p < 0.69) {
+        const u = (p - 0.39) / 0.30;
+        const dtAir = 0.30 / SPORT_CONFIGS.volleyball.naturalHz;
+        pose.airborneHeight = 0.5 * 9.81 * dtAir * dtAir * u * (1 - u);
+      } else {
+        pose.airborneHeight = 0;
+      }
+      return pose;
+    }
+    case 'rowing': {
+      const pose = sampleCyclicKeyframes(ROWING_KEYS, p);
+      ROWING_TECH_TRACK(pose, p);
+      return pose;
+    }
+    case 'boxing': {
+      const pose = sampleCyclicKeyframes(BOXING_KEYS, p);
+      BOXING_HEAD_TRACK(pose, p);
+      return pose;
+    }
     case 'cycling': {
-      // Calibrated road-bike pedaling kinematics (34-deg BDC knee flex -> 33..113 deg physiological sweep,
-      // matched directly by the 4-point analytical 3D IK in wholeBodyModel.ts!)
+      // Calibrated 90 rpm road-bike pedaling kinematics (34-deg BDC knee flex, matched identically by 4-point IK!)
       const hipY = 1.034;
       const hipZ = -0.15;
       const crankR = 0.165;
@@ -1453,83 +2079,69 @@ export function evaluateSportPose(
       };
     }
     case 'swimming': {
-      // Olympic Front Crawl (Freestyle) with gimbal-free 'XZY' shoulder articulation in wholeBodyModel.ts!
-      // Entry (-180 deg) -> High-elbow underwater pull (-90 deg with -75 deg internal humerus rotation)
-      // -> Hip push exit (0 deg) -> Relaxed high-elbow over-water recovery (+90 deg) -> Entry (+180 deg).
-      const lStroke = th;
-      const rStroke = th + Math.PI;
+      // Olympic Front Crawl (Freestyle) with corrected roll sign (lifts recovering shoulder UP out of water!),
+      // C2 sin^2 pull/recovery envelopes, right-side breath synchronized to right recovery, and sleek 6-beat flutter kick!
+      const b = Math.pow(Math.max(0, Math.cos(th - 0.22 * TAU)), 4);
+      const uL = p;
+      const uR = wrap01(p + 0.5);
+      const aL = TAU * uL - 0.30 * Math.sin(TAU * uL);
+      const aR = TAU * uR - 0.30 * Math.sin(TAU * uR);
 
-      const lArmPitch = -Math.PI + lStroke;
-      const rArmPitch = -Math.PI + rStroke;
+      const lPull = Math.pow(Math.max(0, Math.sin(aL)), 2);
+      const lRec = Math.pow(Math.max(0, -Math.sin(aL)), 2);
+      const rPull = Math.pow(Math.max(0, Math.sin(aR)), 2);
+      const rRec = Math.pow(Math.max(0, -Math.sin(aR)), 2);
 
-      const lPull = Math.max(0, Math.sin(lStroke));
-      const lRec = Math.max(0, -Math.sin(lStroke));
-      const rPull = Math.max(0, Math.sin(rStroke));
-      const rRec = Math.max(0, -Math.sin(rStroke));
-
-      // Smooth high-elbow underwater EVF pull (72 deg) + relaxed high-elbow over-water recovery (54 deg!)
-      const lElbow = (10 + 62 * Math.pow(lPull, 0.85) + 44 * Math.pow(lRec, 0.85)) * DEG;
-      const rElbow = (10 + 62 * Math.pow(rPull, 0.85) + 44 * Math.pow(rRec, 0.85)) * DEG;
-
-      // Clean compact lane clearance & high recovery elbow (gimbal-free in 'XZY' order!)
-      const lRoll = (8 + 16 * lPull + 28 * lRec) * DEG;
-      const rRoll = -(8 + 16 * rPull + 28 * rRec) * DEG;
-
-      // Vector-verified humerus axial rotation in 'XZY':
-      // - Underwater pull: -92 deg sweeps forearm medially & backward under chest (EVF catch!)
-      // - Over-water recovery: +76 deg lifts elbow cleanly while forearm glides relaxed just above the water surface!
-      const lYaw = (-92 * lPull + 76 * Math.pow(lRec, 0.85)) * DEG;
-      const rYaw = (92 * rPull - 76 * Math.pow(rRec, 0.85)) * DEG;
-
-      // Smooth 30-deg longitudinal body roll clearing recovering shoulder cleanly above water; head face-down except on side breath!
-      const bodyRollDeg = 30 * Math.sin(th);
-      const breathPulse = pulse(p, 0.28, 0.14);
-      const headYawDeg = -bodyRollDeg * 0.78 + 52 * breathPulse;
+      const sinTh = Math.sin(th);
+      const bodyRollDeg = -30 * sinTh;
+      const spineTwistDeg = -3 * sinTh;
+      const thoraxTwistDeg = -4 * sinTh;
+      const headYawDeg = -0.75 * (-37 * sinTh) - 65 * b;
 
       return {
         ...NEUTRAL_POSE_DEG,
-        pelvisY: 0.90 + 0.02 * Math.sin(th * 2),
+        pelvisY: 0.86 / H - 0.025 + 0.012 * Math.sin(2 * th),
         pelvisZ: 0,
         pelvisPitch: 87 * DEG,
         pelvisYaw: 0,
         pelvisRoll: bodyRollDeg * DEG,
         spineFlex: 1 * DEG,
-        spineTwist: 5 * Math.sin(th) * DEG,
+        spineTwist: spineTwistDeg * DEG,
         spineRoll: 0,
         thoraxFlex: 1 * DEG,
-        thoraxTwist: 7 * Math.sin(th) * DEG,
+        thoraxTwist: thoraxTwistDeg * DEG,
         thoraxRoll: 0,
         headYaw: headYawDeg * DEG,
-        headPitch: (-12 - 6 * breathPulse) * DEG,
-        headRoll: (-bodyRollDeg * 0.32) * DEG,
-        leftClavicleElev: (16 * Math.max(0, Math.cos(lStroke))) * DEG,
-        rightClavicleElev: (16 * Math.max(0, Math.cos(rStroke))) * DEG,
-        leftShoulderPitch: lArmPitch,
-        leftShoulderRoll: lRoll,
-        leftShoulderYaw: lYaw,
-        leftElbowFlex: lElbow,
+        headPitch: (-4 - 3 * b) * DEG,
+        headRoll: 0,
+        leftClavicleElev: (9 + 6 * Math.cos(aL)) * DEG,
+        rightClavicleElev: (9 + 6 * Math.cos(aR)) * DEG,
+        leftShoulderPitch: aL - Math.PI,
+        leftShoulderRoll: (12 + 16 * lPull + 22 * lRec) * DEG,
+        leftShoulderYaw: (-78 * lPull + 68 * lRec) * DEG,
+        leftElbowFlex: (12 + 68 * lPull + 73 * lRec) * DEG,
         leftForearmTwist: 0,
         leftWristFlex: (8 * lPull - 6 * lRec) * DEG,
         leftWristRadial: 0,
         leftHandGrip: 0.14,
-        rightShoulderPitch: rArmPitch,
-        rightShoulderRoll: rRoll,
-        rightShoulderYaw: rYaw,
-        rightElbowFlex: rElbow,
+        rightShoulderPitch: aR - Math.PI,
+        rightShoulderRoll: -(12 + 16 * rPull + 22 * rRec) * DEG,
+        rightShoulderYaw: (78 * rPull - 68 * rRec) * DEG,
+        rightElbowFlex: (12 + 68 * rPull + 73 * rRec) * DEG,
         rightForearmTwist: 0,
         rightWristFlex: (8 * rPull - 6 * rRec) * DEG,
         rightWristRadial: 0,
         rightHandGrip: 0.14,
-        // Sleek Olympic 6-beat flutter kick: straight sleek up-beat, subtle 18-deg whip on down-beat, pointed plantarflexed toes!
+        // Sleek 6-beat flutter kick with C2 squared knee whip & pointed plantarflexed toes!
         leftHipPitch: (4 + 10 * Math.sin(th * 3)) * DEG,
         leftHipRoll: 2 * DEG,
         leftHipYaw: 0,
-        leftKneeFlex: (7 + 11 * Math.max(0, -Math.sin(th * 3 - 0.35))) * DEG,
+        leftKneeFlex: (8 + 14 * Math.pow(Math.max(0, -Math.sin(3 * th - 0.4)), 2)) * DEG,
         leftAnkleDorsi: (-38 + 5 * Math.sin(th * 3 - 0.5)) * DEG,
         rightHipPitch: (4 - 10 * Math.sin(th * 3)) * DEG,
         rightHipRoll: -2 * DEG,
         rightHipYaw: 0,
-        rightKneeFlex: (7 + 11 * Math.max(0, Math.sin(th * 3 - 0.35))) * DEG,
+        rightKneeFlex: (8 + 14 * Math.pow(Math.max(0, Math.sin(3 * th - 0.4)), 2)) * DEG,
         rightAnkleDorsi: (-38 - 5 * Math.sin(th * 3 - 0.5)) * DEG,
         airborneHeight: 0,
         propProgress: p,
@@ -1575,7 +2187,7 @@ export function evaluateSportFrame(
   const iFactor = intensity / 80;
   const derived = computeDerivedAnthropometry(rawAnthropometry);
   const cfg = SPORT_CONFIGS[sportId];
-  const pose = evaluateSportPose(sportId, p);
+  const pose = evaluateSportPose(sportId, p, derived.heightScale);
 
   const weightScale = rawAnthropometry.weightKg / 75;
   const torqueScale = weightScale * derived.leverFactor;
@@ -1597,124 +2209,134 @@ export function evaluateSportFrame(
 
   switch (sportId) {
     case 'football': {
-      const plant = pulse(p, 0.45, 0.22);
-      const kick = pulse(p, 0.50, 0.15);
-      ankleL = 42 + 38 * plant;
-      ankleR = 30 + 44 * kick;
-      kneeL = 44 + 42 * plant;
-      kneeR = 32 + 48 * kick;
-      hipL = 38 + 34 * plant;
-      hipR = 40 + 46 * kick;
+      // Distinct plant-foot ground support (.42) vs brief high-speed instep ball strike impulse (.480)
+      const plant = pulse(p, 0.42, 0.22);
+      const kick = pulse(p, 0.48, 0.12);
+      ankleL = 42 + 40 * plant;
+      ankleR = 26 + 48 * kick;
+      kneeL = 44 + 44 * plant;
+      kneeR = 30 + 50 * kick;
+      hipL = 38 + 36 * plant;
+      hipR = 38 + 48 * kick;
       lumbar = 34 + 34 * Math.max(plant, kick);
       shoulderL = 24 + 26 * kick;
       shoulderR = 20 + 20 * kick;
       elbowL = 18 + 14 * kick;
       elbowR = 16 + 14 * kick;
-      grfFactor = 0.72 + 0.52 * plant;
+      grfFactor = 0.72 + 0.56 * plant;
       break;
     }
     case 'basketball': {
-      const takeoff = pulse(p, 0.22, 0.14);
-      const release = pulse(p, 0.48, 0.16);
-      const landing = pulse(p, 0.78, 0.14);
-      const legPeak = Math.max(takeoff * 0.88, landing);
-      ankleL = 32 + 56 * legPeak;
+      // Takeoff (.34) & landing (.69) leg impulses; upper-body release (.48) remains active in flight!
+      const takeoff = pulse(p, 0.34, 0.12);
+      const release = pulse(p, 0.48, 0.14);
+      const landing = pulse(p, 0.69, 0.12);
+      const legPeak = Math.max(takeoff * 0.90, landing);
+      ankleL = 30 + 58 * legPeak;
       ankleR = 30 + 58 * legPeak;
-      kneeL = 34 + 56 * legPeak;
-      kneeR = 36 + 60 * legPeak;
-      hipL = 32 + 48 * legPeak;
-      hipR = 32 + 48 * legPeak;
-      lumbar = 30 + 42 * legPeak;
-      shoulderL = 28 + 32 * release;
-      shoulderR = 34 + 48 * release;
-      elbowL = 22 + 24 * release;
-      elbowR = 26 + 44 * release;
-      grfFactor = landing > 0.25 ? 0.85 + 0.65 * landing : 0.45 + 0.6 * takeoff;
+      kneeL = 32 + 58 * legPeak;
+      kneeR = 34 + 60 * legPeak;
+      hipL = 30 + 48 * legPeak;
+      hipR = 30 + 48 * legPeak;
+      lumbar = 28 + 42 * legPeak;
+      shoulderL = 26 + 26 * pulse(p, 0.40, 0.14);
+      shoulderR = 34 + 50 * release;
+      elbowL = 20 + 20 * pulse(p, 0.40, 0.14);
+      elbowR = 26 + 46 * release;
+      grfFactor = landing > 0.20 ? 0.85 + 0.68 * landing : 0.48 + 0.62 * takeoff;
       break;
     }
     case 'tennis': {
-      const coil = pulse(p, 0.28, 0.18);
-      const strike = pulse(p, 0.54, 0.14);
-      ankleL = 36 + 34 * coil;
-      ankleR = 34 + 32 * strike;
-      kneeL = 40 + 36 * coil;
-      kneeR = 38 + 34 * strike;
-      hipL = 34 + 34 * coil;
-      hipR = 36 + 38 * strike;
-      lumbar = 42 + 38 * Math.max(coil, strike);
-      shoulderL = 22 + 18 * coil;
-      shoulderR = 40 + 52 * strike;
-      elbowL = 18 + 14 * coil;
-      elbowR = 36 + 50 * strike;
-      grfFactor = 0.68 + 0.44 * Math.max(coil, strike);
+      // Open-stance right-leg coil load (.22), front left-leg acceptance (.50), right-arm whip contact (.54)
+      const rightCoil = pulse(p, 0.22, 0.16);
+      const leftAccept = pulse(p, 0.50, 0.16);
+      const strike = pulse(p, 0.54, 0.11);
+      ankleL = 34 + 36 * leftAccept;
+      ankleR = 36 + 38 * rightCoil;
+      kneeL = 38 + 40 * leftAccept;
+      kneeR = 40 + 42 * rightCoil;
+      hipL = 34 + 36 * leftAccept;
+      hipR = 36 + 40 * Math.max(rightCoil, strike * 0.85);
+      lumbar = 42 + 40 * Math.max(rightCoil * 0.85, strike);
+      shoulderL = 22 + 18 * rightCoil;
+      shoulderR = 40 + 54 * strike;
+      elbowL = 18 + 14 * rightCoil;
+      elbowR = 36 + 52 * strike;
+      grfFactor = 0.68 + 0.46 * Math.max(rightCoil, leftAccept);
       break;
     }
     case 'padel': {
-      const prep = pulse(p, 0.26, 0.18);
-      const drive = pulse(p, 0.54, 0.14);
-      ankleL = 36 + 32 * drive;
-      ankleR = 34 + 30 * prep;
-      kneeL = 42 + 36 * drive;
-      kneeR = 40 + 34 * prep;
-      hipL = 34 + 32 * drive;
-      hipR = 34 + 32 * prep;
+      // Rear right-leg prep (.26), front left-leg acceptance after glass rebound (.50), right-arm contact (.54)
+      const prep = pulse(p, 0.26, 0.16);
+      const accept = pulse(p, 0.50, 0.16);
+      const drive = pulse(p, 0.54, 0.12);
+      ankleL = 34 + 36 * accept;
+      ankleR = 36 + 34 * prep;
+      kneeL = 40 + 38 * accept;
+      kneeR = 42 + 36 * prep;
+      hipL = 34 + 34 * accept;
+      hipR = 34 + 34 * prep;
       lumbar = 38 + 34 * Math.max(prep, drive);
       shoulderL = 20 + 16 * prep;
-      shoulderR = 38 + 46 * drive;
+      shoulderR = 38 + 48 * drive;
       elbowL = 18 + 12 * prep;
-      elbowR = 38 + 48 * drive;
-      grfFactor = 0.66 + 0.42 * Math.max(prep, drive);
+      elbowR = 38 + 50 * drive;
+      grfFactor = 0.66 + 0.44 * Math.max(prep, accept);
       break;
     }
     case 'golf': {
-      const coil = pulse(p, 0.26, 0.18);
-      const impact = pulse(p, 0.54, 0.15);
-      ankleL = 32 + 38 * impact;
-      ankleR = 30 + 28 * coil;
-      kneeL = 34 + 44 * impact;
+      const coil = pulse(p, 0.28, 0.16);
+      const impact = pulse(p, 0.54, 0.13);
+      ankleL = 32 + 42 * impact;
+      ankleR = 30 + 30 * coil;
+      kneeL = 34 + 46 * impact;
       kneeR = 30 + 32 * coil;
-      hipL = 36 + 44 * impact;
+      hipL = 36 + 46 * impact;
       hipR = 34 + 38 * Math.max(coil, impact * 0.8);
       lumbar = 44 + 44 * Math.max(coil * 0.85, impact);
-      shoulderL = 32 + 42 * Math.max(coil, impact);
+      shoulderL = 32 + 44 * Math.max(coil, impact);
       shoulderR = 28 + 38 * impact;
       elbowL = 24 + 34 * impact;
       elbowR = 26 + 38 * impact;
-      grfFactor = 0.65 + 0.45 * Math.max(coil * 0.7, impact);
+      grfFactor = 0.65 + 0.46 * Math.max(coil * 0.7, impact);
       break;
     }
     case 'breaststroke': {
-      const pull = pulse(p, 0.36, 0.16);
-      const kick = pulse(p, 0.64, 0.14);
-      ankleL = 26 + 38 * kick;
-      ankleR = 26 + 38 * kick;
-      kneeL = 28 + 52 * kick;
-      kneeR = 28 + 52 * kick;
-      hipL = 30 + 42 * kick;
-      hipR = 30 + 42 * kick;
-      lumbar = 32 + 30 * Math.max(pull, kick * 0.8);
-      shoulderL = 32 + 46 * pull;
-      shoulderR = 32 + 46 * pull;
+      // Symmetric arm insweep pull (.39) followed cleanly by frog whip-kick propulsion (.67)
+      const pull = pulse(p, 0.39, 0.14);
+      const kick = pulse(p, 0.67, 0.13);
+      ankleL = 26 + 40 * kick;
+      ankleR = 26 + 40 * kick;
+      kneeL = 28 + 54 * kick;
+      kneeR = 28 + 54 * kick;
+      hipL = 30 + 44 * kick;
+      hipR = 30 + 44 * kick;
+      lumbar = 30 + 28 * Math.max(pull, kick * 0.75);
+      shoulderL = 32 + 48 * pull;
+      shoulderR = 32 + 48 * pull;
       elbowL = 26 + 36 * pull;
       elbowR = 26 + 36 * pull;
-      grfFactor = 0.60 + 0.40 * Math.max(pull, kick);
+      grfFactor = 0.56 + 0.42 * Math.max(pull, kick);
       break;
     }
     case 'running': {
-      const lStance = pulse(p, 0.08, 0.16);
-      const rStance = pulse(p, 0.58, 0.16);
-      ankleL = 34 + 50 * lStance;
-      ankleR = 34 + 50 * rStance;
-      kneeL = 32 + 50 * lStance;
-      kneeR = 32 + 50 * rStance;
-      hipL = 30 + 42 * lStance;
-      hipR = 30 + 42 * rStance;
-      lumbar = 32 + 22 * Math.max(lStance, rStance);
+      // Support peaks at midstance (.09 left / .59 right) + eccentric late-swing hamstring demand (.92 left / .42 right)
+      const lStance = pulse(p, 0.09, 0.11);
+      const rStance = pulse(p, 0.59, 0.11);
+      const lHam = pulse(p, 0.92, 0.12);
+      const rHam = pulse(p, 0.42, 0.12);
+      ankleL = 30 + 54 * lStance;
+      ankleR = 30 + 54 * rStance;
+      kneeL = 30 + 52 * lStance;
+      kneeR = 30 + 52 * rStance;
+      hipL = 28 + 44 * Math.max(lStance, lHam * 0.82);
+      hipR = 28 + 44 * Math.max(rStance, rHam * 0.82);
+      lumbar = 30 + 24 * Math.max(lStance, rStance);
       shoulderL = 20 + 18 * rStance;
       shoulderR = 20 + 18 * lStance;
       elbowL = 18 + 12 * rStance;
       elbowR = 18 + 12 * lStance;
-      grfFactor = 0.55 + 0.58 * Math.max(lStance, rStance);
+      grfFactor = 0.52 + 0.62 * Math.max(lStance, rStance);
       break;
     }
     case 'cycling': {
@@ -1726,97 +2348,111 @@ export function evaluateSportFrame(
       kneeR = 34 + 44 * rDrive;
       hipL = 32 + 38 * lDrive;
       hipR = 32 + 38 * rDrive;
-      lumbar = 44 + 14 * Math.abs(s1);
-      shoulderL = 26 + 8 * lDrive;
-      shoulderR = 26 + 8 * rDrive;
-      elbowL = 24;
-      elbowR = 24;
+      lumbar = 42 + 14 * Math.abs(s1);
+      shoulderL = 24 + 8 * lDrive;
+      shoulderR = 24 + 8 * rDrive;
+      elbowL = 22;
+      elbowR = 22;
       grfFactor = 0.78 + 0.25 * Math.max(lDrive, rDrive);
       break;
     }
     case 'swimming': {
-      const lCatch = Math.max(0, Math.sin(th));
-      const rCatch = Math.max(0, -Math.sin(th));
-      ankleL = 22 + 16 * Math.abs(Math.sin(th * 2));
-      ankleR = 22 + 16 * Math.abs(Math.cos(th * 2));
-      kneeL = 20 + 18 * lCatch;
-      kneeR = 20 + 18 * rCatch;
-      hipL = 28 + 20 * lCatch;
-      hipR = 28 + 20 * rCatch;
+      const uL = p;
+      const uR = wrap01(p + 0.5);
+      const aL = TAU * uL - 0.30 * Math.sin(TAU * uL);
+      const aR = TAU * uR - 0.30 * Math.sin(TAU * uR);
+      const lCatch = Math.pow(Math.max(0, Math.sin(aL)), 2);
+      const rCatch = Math.pow(Math.max(0, Math.sin(aR)), 2);
+      const kickL = Math.pow(Math.max(0, -Math.sin(3 * th - 0.4)), 2);
+      const kickR = Math.pow(Math.max(0, Math.sin(3 * th - 0.4)), 2);
+      ankleL = 22 + 20 * kickL;
+      ankleR = 22 + 20 * kickR;
+      kneeL = 20 + 22 * kickL;
+      kneeR = 20 + 22 * kickR;
+      hipL = 26 + 22 * Math.max(kickL, lCatch * 0.5);
+      hipR = 26 + 22 * Math.max(kickR, rCatch * 0.5);
       lumbar = 32 + 18 * Math.abs(s1);
-      shoulderL = 34 + 48 * lCatch;
-      shoulderR = 34 + 48 * rCatch;
-      elbowL = 28 + 34 * lCatch;
-      elbowR = 28 + 34 * rCatch;
-      grfFactor = 0.65 + 0.35 * Math.max(lCatch, rCatch);
+      shoulderL = 32 + 52 * lCatch;
+      shoulderR = 32 + 52 * rCatch;
+      elbowL = 26 + 36 * lCatch;
+      elbowR = 26 + 36 * rCatch;
+      grfFactor = 0.60 + 0.38 * Math.max(lCatch, rCatch);
       break;
     }
     case 'weightlifting': {
-      const depth = pulse(p, 0.50, 0.24);
-      ankleL = 38 + 38 * depth;
-      ankleR = 38 + 38 * depth;
+      // Static + dynamic support reflecting 90 kg Olympic barbell (20 kg bar + 2x20 + 2x15 plates)
+      const barMassFactor = (rawAnthropometry.weightKg + 90) / Math.max(45, rawAnthropometry.weightKg);
+      const depth = pulse(p, 0.50, 0.22);
+      const drive = pulse(p, 0.62, 0.16);
+      ankleL = 38 + 38 * Math.max(depth, drive * 0.9);
+      ankleR = 38 + 38 * Math.max(depth, drive * 0.9);
       kneeL = 42 + 52 * depth;
       kneeR = 42 + 52 * depth;
-      hipL = 40 + 50 * depth;
-      hipR = 40 + 50 * depth;
-      lumbar = 46 + 46 * depth;
-      shoulderL = 34 + 34 * depth;
-      shoulderR = 34 + 34 * depth;
-      elbowL = 26 + 22 * depth;
-      elbowR = 26 + 22 * depth;
-      grfFactor = 0.72 + 0.48 * depth;
+      hipL = 40 + 50 * Math.max(depth, drive * 0.92);
+      hipR = 40 + 50 * Math.max(depth, drive * 0.92);
+      lumbar = 46 + 44 * Math.max(depth, drive * 0.95);
+      shoulderL = 28 + 22 * depth;
+      shoulderR = 28 + 22 * depth;
+      elbowL = 22 + 18 * depth;
+      elbowR = 22 + 18 * depth;
+      grfFactor = Math.min(1.45, (barMassFactor / cfg.baseGrfBw) * (0.94 + 0.26 * Math.max(depth * 0.6, drive)));
       break;
     }
     case 'volleyball': {
-      const jump = pulse(p, 0.14, 0.14);
-      const spike = pulse(p, 0.54, 0.14);
-      const land = pulse(p, 0.82, 0.14);
-      const legPeak = Math.max(jump * 0.86, land);
-      ankleL = 34 + 54 * legPeak;
-      ankleR = 34 + 56 * legPeak;
-      kneeL = 36 + 56 * legPeak;
-      kneeR = 38 + 60 * legPeak;
-      hipL = 34 + 48 * legPeak;
-      hipR = 34 + 48 * legPeak;
-      lumbar = 34 + 44 * Math.max(legPeak, spike);
-      shoulderL = 24 + 24 * spike;
-      shoulderR = 36 + 56 * spike;
-      elbowL = 20 + 14 * spike;
-      elbowR = 30 + 48 * spike;
-      grfFactor = land > 0.25 ? 0.85 + 0.68 * land : 0.45 + 0.62 * jump;
+      // Takeoff (.36) and landing (.74) leg peaks; mid-air bow-and-arrow spike contact (.54)
+      const jump = pulse(p, 0.36, 0.11);
+      const spike = pulse(p, 0.54, 0.12);
+      const land = pulse(p, 0.74, 0.11);
+      const legPeak = Math.max(jump * 0.88, land);
+      ankleL = 32 + 56 * legPeak;
+      ankleR = 32 + 58 * legPeak;
+      kneeL = 34 + 58 * legPeak;
+      kneeR = 36 + 60 * legPeak;
+      hipL = 32 + 48 * legPeak;
+      hipR = 32 + 48 * legPeak;
+      lumbar = 32 + 44 * Math.max(legPeak, spike);
+      shoulderL = 24 + 26 * pulse(p, 0.46, 0.12);
+      shoulderR = 36 + 58 * spike;
+      elbowL = 20 + 14 * pulse(p, 0.46, 0.12);
+      elbowR = 30 + 50 * spike;
+      grfFactor = land > 0.20 ? 0.86 + 0.68 * land : 0.46 + 0.64 * jump;
       break;
     }
     case 'rowing': {
-      const drive = pulse(p, 0.28, 0.20);
-      const finish = pulse(p, 0.54, 0.18);
-      ankleL = 28 + 34 * drive;
-      ankleR = 28 + 34 * drive;
-      kneeL = 30 + 48 * drive;
-      kneeR = 30 + 48 * drive;
-      hipL = 34 + 46 * Math.max(drive, finish * 0.8);
-      hipR = 34 + 46 * Math.max(drive, finish * 0.8);
-      lumbar = 40 + 44 * Math.max(drive, finish);
-      shoulderL = 28 + 42 * finish;
-      shoulderR = 28 + 42 * finish;
-      elbowL = 24 + 44 * finish;
-      elbowR = 24 + 44 * finish;
-      grfFactor = 0.62 + 0.48 * drive;
+      // True Concept2 drive sequence: legs (.15) -> trunk (.24) -> arm finish (.32), then clean recovery decay!
+      const legs = pulse(p, 0.15, 0.12);
+      const trunk = pulse(p, 0.24, 0.11);
+      const arms = pulse(p, 0.32, 0.10);
+      ankleL = 24 + 40 * legs;
+      ankleR = 24 + 40 * legs;
+      kneeL = 26 + 54 * legs;
+      kneeR = 26 + 54 * legs;
+      hipL = 28 + 50 * Math.max(legs * 0.9, trunk);
+      hipR = 28 + 50 * Math.max(legs * 0.9, trunk);
+      lumbar = 32 + 48 * Math.max(legs * 0.75, trunk);
+      shoulderL = 24 + 48 * arms;
+      shoulderR = 24 + 48 * arms;
+      elbowL = 20 + 48 * arms;
+      elbowR = 20 + 48 * arms;
+      grfFactor = 0.42 + 0.68 * Math.max(legs, trunk * 0.85);
       break;
     }
     case 'boxing': {
-      const cross = pulse(p, 0.48, 0.18);
-      ankleL = 34 + 26 * cross;
-      ankleR = 32 + 38 * cross;
-      kneeL = 34 + 28 * cross;
-      kneeR = 32 + 36 * cross;
-      hipL = 32 + 30 * cross;
-      hipR = 36 + 44 * cross;
-      lumbar = 38 + 40 * cross;
-      shoulderL = 28 + 14 * cross;
-      shoulderR = 36 + 54 * cross;
-      elbowL = 24 + 12 * cross;
-      elbowR = 30 + 52 * cross;
-      grfFactor = 0.72 + 0.42 * cross;
+      // Both events modeled: snappy left lead jab (.18) AND explosive rear-foot-pivot right cross (.48)!
+      const jab = pulse(p, 0.18, 0.12);
+      const cross = pulse(p, 0.48, 0.14);
+      ankleL = 32 + 24 * jab + 24 * cross;
+      ankleR = 30 + 18 * jab + 42 * cross;
+      kneeL = 32 + 26 * jab + 26 * cross;
+      kneeR = 30 + 18 * jab + 38 * cross;
+      hipL = 30 + 28 * jab + 30 * cross;
+      hipR = 32 + 20 * jab + 46 * cross;
+      lumbar = 34 + 26 * jab + 42 * cross;
+      shoulderL = 28 + 48 * jab + 12 * cross;
+      shoulderR = 32 + 12 * jab + 56 * cross;
+      elbowL = 24 + 44 * jab + 10 * cross;
+      elbowR = 26 + 10 * jab + 54 * cross;
+      grfFactor = 0.68 + 0.24 * jab + 0.44 * cross;
       break;
     }
   }
@@ -1843,16 +2479,11 @@ export function evaluateSportFrame(
     }
   }
 
-  // Ground Reaction Force drops physically to 0 N during true airborne flight phases (jump / sprint flight)!
-  const airborneAttenuation =
-    pose.airborneHeight >= 0.04
-      ? 0
-      : pose.airborneHeight > 0
-        ? Math.max(0, 1 - pose.airborneHeight / 0.04)
-        : 1;
-  const grfBw = Number(
-    (cfg.baseGrfBw * grfFactor * iFactor * airborneAttenuation).toFixed(2)
-  );
+  // Strictly 0 N external Ground Reaction Force throughout open airborne flight intervals!
+  const isAirborne = pose.airborneHeight > 0.001;
+  const grfBw = isAirborne
+    ? 0
+    : Number((cfg.baseGrfBw * grfFactor * iFactor).toFixed(2));
   const grfN = Math.round(grfBw * rawAnthropometry.weightKg * 9.81);
   const powerW = Math.round(cfg.basePowerW * iFactor * weightScale);
   const energyKcalH = Math.round(
@@ -1862,7 +2493,7 @@ export function evaluateSportFrame(
   const estimatedHrBpm = Math.round(62 + (derived.maxHrBpm - 62) * hrRatio);
 
   const muscles: MuscleActivation[] = cfg.muscles.map((m) => {
-    const wave = 0.72 + 0.28 * pulse(p, m.phaseShift, 0.24);
+    const wave = 0.62 + 0.38 * pulse(p, m.phaseShift, 0.22);
     const mvcPct = Math.round(clampLoadPct(m.baseMvc * wave * iFactor));
     return {
       id: m.id,
@@ -1873,13 +2504,16 @@ export function evaluateSportFrame(
     };
   });
 
-  // Continuous Right-Knee clinical transfer parameters (smooth floats, zero mid-cycle L/R teleport!)
-  const domKneeRad = pose.rightKneeFlex;
+  // Continuous Right-Knee clinical transfer parameters (unified fitted 34-deg BDC knee on cycling!)
+  const domKneeRad =
+    sportId === 'cycling'
+      ? computeCyclingFittedKneeRad(p, -1, derived)
+      : pose.rightKneeFlex;
   const kneeDeg = Math.max(5, Math.min(138, domKneeRad / DEG));
   const rightKneeLoadFrac = joints.knee.rightPct / 100;
   const loadBw = Math.max(
     0.4,
-    Math.min(4.0, grfBw * (0.72 + 0.38 * rightKneeLoadFrac))
+    Math.min(4.0, (isAirborne ? 0.55 : grfBw) * (0.72 + 0.38 * rightKneeLoadFrac))
   );
   const impactFactor = Math.max(0.5, Math.min(2.2, cfg.impactSensitivity * iFactor));
   const anteriorShearN =
@@ -1904,8 +2538,9 @@ export function evaluateSportFrame(
     rotationDeg,
   };
 
-  // Continuous Right-Shoulder clinical transfer parameters derived from exact 3D thorax-space humerus vector
-  // including rightClavicleElev (Rz(-rightClavicleElev) * Ry(yaw) * Rx(pitch) * Rz(roll) * (0, -1, 0))!
+  // Continuous Right-Shoulder clinical transfer derived from exact 3D thorax-space humerus frame:
+  // Handles BOTH upright 'YXZ' AND prone 'XZY' (swimming/breaststroke) plus accurate low back-squat rack!
+  const isSwimOrder = sportId === 'swimming' || sportId === 'breaststroke';
   const cp = Math.cos(pose.rightShoulderPitch);
   const sp = Math.sin(pose.rightShoulderPitch);
   const cr = Math.cos(pose.rightShoulderRoll);
@@ -1914,17 +2549,36 @@ export function evaluateSportFrame(
   const sy = Math.sin(pose.rightShoulderYaw);
   const cc = Math.cos(-pose.rightClavicleElev);
   const sc = Math.sin(-pose.rightClavicleElev);
-  // First: Ry(yaw) * Rx(pitch) * Rz(roll) * (0, -1, 0)
-  const x2 = sr;
-  const y2 = -cr * cp;
-  const z2 = -cr * sp;
-  const x3 = x2 * cy + z2 * sy;
-  const y3 = y2;
-  const z3 = -x2 * sy + z2 * cy;
-  // Then: parent rightClavPivot rotation Rz(-rightClavicleElev)
-  const hx = x3 * cc - y3 * sc;
-  const hy = x3 * sc + y3 * cc;
-  const hz = z3;
+
+  let hx = 0;
+  let hy = -1;
+  let hz = 0;
+  if (sportId === 'weightlifting') {
+    // Upper-trapezius barbell rack: humerus abducted slightly lateral-backward (~14-18 deg elevation, externally rotated)
+    hx = -0.26;
+    hy = -0.95;
+    hz = -0.16;
+  } else if (isSwimOrder) {
+    // Prone 'XZY': Rz(-clav) * Rx(pitch) * Rz(roll) * Ry(yaw) * (0, -1, 0)
+    // Ry(yaw)*(0,-1,0) = (0,-1,0); Rz(roll)*(0,-1,0) = (sr, -cr, 0); Rx(pitch) -> (sr, -cr*cp, -cr*sp)
+    const x1 = sr;
+    const y1 = -cr * cp;
+    const z1 = -cr * sp;
+    hx = x1 * cc - y1 * sc;
+    hy = x1 * sc + y1 * cc;
+    hz = z1;
+  } else {
+    // Upright 'YXZ': Rz(-clav) * Ry(yaw) * Rx(pitch) * Rz(roll) * (0, -1, 0)
+    const x2 = sr;
+    const y2 = -cr * cp;
+    const z2 = -cr * sp;
+    const x3 = x2 * cy + z2 * sy;
+    const y3 = y2;
+    const z3 = -x2 * sy + z2 * cy;
+    hx = x3 * cc - y3 * sc;
+    hy = x3 * sc + y3 * cc;
+    hz = z3;
+  }
 
   const rawElevDeg = Math.acos(Math.max(-1, Math.min(1, -hy))) / DEG;
   const shElevDeg = Math.max(10, Math.min(172, rawElevDeg));
@@ -1936,10 +2590,10 @@ export function evaluateSportFrame(
     -95,
     Math.min(110, 35 * (1 - planeBlend) + rawPlaneDeg * planeBlend)
   );
-  const shAxialDeg = Math.max(
-    -68,
-    Math.min(108, -(pose.rightShoulderYaw / DEG))
-  );
+  const shAxialDeg =
+    sportId === 'weightlifting'
+      ? 68
+      : Math.max(-68, Math.min(108, -(pose.rightShoulderYaw / DEG)));
   const shLoadFrac = joints.shoulder.rightPct / 100;
 
   const shoulderTransfer: ShoulderTransferParams = {

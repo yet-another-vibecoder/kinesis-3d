@@ -1,6 +1,13 @@
 import * as THREE from 'three';
 import { loadPctToRgb } from '../biomechanics/loadScale.ts';
-import { evaluateSportPose } from '../biomechanics/sports.ts';
+import {
+  evaluateSportPose,
+  SPORT_CONFIGS,
+  sampleBoxingGuardTrack,
+  sampleBreaststrokeAnkle,
+  sampleCrawlIkTrack,
+  sampleGolfTrack,
+} from '../biomechanics/sports.ts';
 import type {
   DerivedAnthropometry,
   JointId,
@@ -1939,6 +1946,7 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
     anklePivot: THREE.Group;
     soleAnchor: THREE.Object3D;
     foot: THREE.Mesh;
+    footVertsAnkle: Float32Array;
   }
 
   const buildLeg = (side: 'left' | 'right'): LegRig => {
@@ -2210,6 +2218,7 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
     anklePivot.add(foot);
 
     // 5 Distinct sculpted anatomical toe silhouettes (hallux medial -> pinky lateral, flush above sole plane!)
+    const physicalFootMeshes: THREE.Mesh[] = [foot, calcaneus];
     const toeOffsets: [number, number, number][] = [
       [-s * 0.020, 0.172, 0.0085], // Hallux (big toe)
       [-s * 0.008, 0.174, 0.0062],
@@ -2222,13 +2231,33 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
       toe.position.set(tx, -0.036, tz);
       toe.scale.set(tr, tr * 0.72, tr * 1.45);
       anklePivot.add(toe);
+      physicalFootMeshes.push(toe);
+    }
+
+    // Bake ALL physical foot + calcaneus + 5 toes vertices in anklePivot-local space (zero floor penetrations on ANY mesh!)
+    let totalFootVerts = 0;
+    for (const fm of physicalFootMeshes) {
+      fm.updateMatrix();
+      totalFootVerts += (fm.geometry.getAttribute('position') as THREE.BufferAttribute).count;
+    }
+    const footVertsAnkle = new Float32Array(totalFootVerts * 3);
+    const bakeV = new THREE.Vector3();
+    let vOff = 0;
+    for (const fm of physicalFootMeshes) {
+      const posAttr = fm.geometry.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = 0; i < posAttr.count; i += 1) {
+        bakeV.fromBufferAttribute(posAttr, i).applyMatrix4(fm.matrix);
+        footVertsAnkle[vOff++] = bakeV.x;
+        footVertsAnkle[vOff++] = bakeV.y;
+        footVertsAnkle[vOff++] = bakeV.z;
+      }
     }
 
     const soleAnchor = new THREE.Object3D();
     soleAnchor.position.set(0, -0.044, 0.055);
     anklePivot.add(soleAnchor);
 
-    return { hipPivot, kneePivot, anklePivot, soleAnchor, foot };
+    return { hipPivot, kneePivot, anklePivot, soleAnchor, foot, footVertsAnkle };
   };
 
   const leftLeg = buildLeg('left');
@@ -2305,18 +2334,35 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
   }
 
   // 1. Football (Soccer ball)
+  const soccerBallMat = trackMat(
+    new THREE.MeshPhysicalMaterial({
+      map: textures.soccerMap,
+      roughness: 0.35,
+      clearcoat: 0.28,
+      transparent: true,
+      opacity: 1,
+    })
+  );
   const soccerBall = new THREE.Mesh(
     trackGeo(new THREE.SphereGeometry(0.112, 28, 22)),
-    trackMat(new THREE.MeshPhysicalMaterial({ map: textures.soccerMap, roughness: 0.35, clearcoat: 0.28 }))
+    soccerBallMat
   );
   soccerBall.position.set(-0.12, 0.115, 0.34);
   soccerBall.castShadow = true;
   propContainers.football.add(soccerBall);
 
   // 2. Basketball
+  const basketBallMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: textures.basketballMap,
+      roughness: 0.68,
+      transparent: true,
+      opacity: 1,
+    })
+  );
   const basketBall = new THREE.Mesh(
     trackGeo(new THREE.SphereGeometry(0.122, 28, 22)),
-    trackMat(new THREE.MeshStandardMaterial({ map: textures.basketballMap, roughness: 0.68 }))
+    basketBallMat
   );
   basketBall.castShadow = true;
   propContainers.basketball.add(basketBall);
@@ -2408,9 +2454,17 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
   }
   propContainers.tennis.add(racketGroup);
 
+  const tennisBallMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: textures.tennisBallMap,
+      roughness: 0.85,
+      transparent: true,
+      opacity: 1,
+    })
+  );
   const tennisBall = new THREE.Mesh(
     trackGeo(new THREE.SphereGeometry(0.036, 18, 14)),
-    trackMat(new THREE.MeshStandardMaterial({ map: textures.tennisBallMap, roughness: 0.85 }))
+    tennisBallMat
   );
   tennisBall.position.set(-0.71, 1.19, 0.95);
   propContainers.tennis.add(tennisBall);
@@ -2594,9 +2648,18 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
   propContainers.weightlifting.add(barbellGroup);
 
   // 8. Volleyball
+  const volleyballMat = trackMat(
+    new THREE.MeshPhysicalMaterial({
+      map: textures.volleyballMap,
+      roughness: 0.42,
+      clearcoat: 0.2,
+      transparent: true,
+      opacity: 1,
+    })
+  );
   const volleyball = new THREE.Mesh(
     trackGeo(new THREE.SphereGeometry(0.105, 28, 22)),
-    trackMat(new THREE.MeshPhysicalMaterial({ map: textures.volleyballMap, roughness: 0.42, clearcoat: 0.2 }))
+    volleyballMat
   );
   volleyball.castShadow = true;
   propContainers.volleyball.add(volleyball);
@@ -2739,9 +2802,17 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
   padelGroup.add(padelBackFace);
   propContainers.padel.add(padelGroup);
 
+  const padelBallMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: textures.tennisBallMap,
+      roughness: 0.82,
+      transparent: true,
+      opacity: 1,
+    })
+  );
   const padelBall = new THREE.Mesh(
     trackGeo(new THREE.SphereGeometry(0.034, 18, 14)),
-    trackMat(new THREE.MeshStandardMaterial({ map: textures.tennisBallMap, roughness: 0.82 }))
+    padelBallMat
   );
   padelBall.position.set(-0.55, 1.12, 0.85);
   propContainers.padel.add(padelBall);
@@ -2847,8 +2918,47 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
   propContainers.golf.add(golfClubGroup);
 
   // Golf Ball + Wooden Tee + Subtle Green Tee-Box Pad
+  // Bake all 3 driver-head meshes in golfClubGroup-local space + exact driverFace front marker & normal!
+  driverHeadGroup.updateMatrix();
+  driverBody.updateMatrix();
+  driverFace.updateMatrix();
+  driverAccent.updateMatrix();
+  const driverHeadToClub = driverHeadGroup.matrix;
+  const driverFaceToClub = new THREE.Matrix4().multiplyMatrices(driverHeadToClub, driverFace.matrix);
+  const driverFaceMarkerClub = new THREE.Vector3(0, 0, 0.005).applyMatrix4(driverFaceToClub);
+  const driverFaceNormalClub = new THREE.Vector3(0, 0, 1)
+    .applyMatrix3(new THREE.Matrix3().setFromMatrix4(driverFaceToClub))
+    .normalize();
+  const driverHeadMeshes = [driverBody, driverFace, driverAccent];
+  let totalDriverVerts = 0;
+  for (const dm of driverHeadMeshes) {
+    totalDriverVerts += (dm.geometry.getAttribute('position') as THREE.BufferAttribute).count;
+  }
+  const driverHeadVertsClub = new Float32Array(totalDriverVerts * 3);
+  {
+    const dmMat = new THREE.Matrix4();
+    const dmV = new THREE.Vector3();
+    let dOff = 0;
+    for (const dm of driverHeadMeshes) {
+      dmMat.multiplyMatrices(driverHeadToClub, dm.matrix);
+      const posAttr = dm.geometry.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = 0; i < posAttr.count; i += 1) {
+        dmV.fromBufferAttribute(posAttr, i).applyMatrix4(dmMat);
+        driverHeadVertsClub[dOff++] = dmV.x;
+        driverHeadVertsClub[dOff++] = dmV.y;
+        driverHeadVertsClub[dOff++] = dmV.z;
+      }
+    }
+  }
+
   const golfBallMat = trackMat(
-    new THREE.MeshPhysicalMaterial({ color: 0xf8fafc, roughness: 0.25, clearcoat: 0.65 })
+    new THREE.MeshPhysicalMaterial({
+      color: 0xf8fafc,
+      roughness: 0.25,
+      clearcoat: 0.65,
+      transparent: true,
+      opacity: 1,
+    })
   );
   const golfBall = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.024, 18, 14)), golfBallMat);
   golfBall.castShadow = true;
@@ -2904,8 +3014,6 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
   const scratchHighlight = new THREE.Color(0x22d3ee);
   const leftSoleWorld = new THREE.Vector3();
   const rightSoleWorld = new THREE.Vector3();
-  const leftHandWorld = new THREE.Vector3();
-  const rightHandWorld = new THREE.Vector3();
   const trapSocketWorld = new THREE.Vector3();
   const trapSocket = new THREE.Object3D();
   trapSocket.position.set(0, 0.29, -0.065);
@@ -2963,30 +3071,138 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
   const racketLinInvT = new THREE.Matrix3();
 
   // Constant local sockets (verified directly on rendered meshes!)
+  const ZERO_VEC = new THREE.Vector3(0, 0, 0);
   const GRIP_SOCKET = new THREE.Vector3(0, -0.055, 0.030);
+  const GLOVE_SOCKET = new THREE.Vector3(0, -0.058, 0.015);
   const CLEAT_SOCKET = new THREE.Vector3(0, -0.03644, 0.10104);
+  const FOREFOOT_SOCKET = new THREE.Vector3(0, -0.036, 0.14);
   const BIKE_HOOD_TANGENT = new THREE.Vector3(0, 0.18, 1).normalize();
   const BARBELL_PALM_N = new THREE.Vector3(0, -0.8, 0.6).normalize();
   const ROW_PALM_N = new THREE.Vector3(0, -0.85, -0.52).normalize();
+  const BBALL_DIR = new THREE.Vector3(0, 0.82, 0.57).normalize();
+  const VBALL_DIR = new THREE.Vector3(0, -0.22, 1.0).normalize();
+  const PADEL_TARGET_N = new THREE.Vector3(0.05, 0.12, 1.0).normalize();
+  const GOLF_AXIS = new THREE.Vector3(0, Math.cos((57 * Math.PI) / 180), Math.sin((57 * Math.PI) / 180)).normalize();
+  const GOLF_Y0 = new THREE.Vector3(0, Math.sin((57 * Math.PI) / 180), -Math.cos((57 * Math.PI) / 180)).normalize();
+  const GOLF_Z0 = new THREE.Vector3(1, 0, 0);
+  const GOLF_X0 = new THREE.Vector3().crossVectors(GOLF_Y0, GOLF_Z0).normalize();
+  const GOLF_Q_BASE = new THREE.Quaternion().setFromRotationMatrix(
+    new THREE.Matrix4().makeBasis(GOLF_X0, GOLF_Y0, GOLF_Z0)
+  );
+  const GOLF_LEAD_HAND_FROM_CLUB = new THREE.Matrix4().makeRotationFromQuaternion(
+    golfLeadSocket.quaternion.clone().invert()
+  );
+  const GOLF_ARM_V = new THREE.Vector3(0, -0.255, 0.155);
 
-  // Profile-cached Cycling fit, Tennis/Padel/Golf .54 sweet-spot impact points & Sex/Age palette scratch
+  // Collect hand palm/finger bone meshes (excluding boxing gloves) for exact surface-tangent ball contact!
+  const collectHandMeshes = (handAnchor: THREE.Object3D, exclude: THREE.Object3D): THREE.Mesh[] => {
+    const out: THREE.Mesh[] = [];
+    handAnchor.traverse((obj) => {
+      if (obj === exclude || obj.parent === exclude) return;
+      if ((obj as THREE.Mesh).isMesh) out.push(obj as THREE.Mesh);
+    });
+    return out;
+  };
+  const rightHandSurfaceMeshes = collectHandMeshes(rightArm.handAnchor, rightGlove);
+
+  // C2 quintic smoothstep S(u) = 6u^5 - 15u^4 + 10u^3
+  const smooth5 = (u: number): number => {
+    const c = Math.max(0, Math.min(1, u));
+    return c * c * c * (c * (c * 6 - 15) + 10);
+  };
+
+  // Profile-cached sport fits & impact landmarks (zero per-frame allocations!)
   let cachedBikeAnthKey = '';
   let bikeCrankR = 0.165;
   let bikePelvisY = 1.08;
   let bikePelvisZ = -0.16;
   const bikeHoodLeft = new THREE.Vector3(0.206, 0.95, 0.576);
   const bikeHoodRight = new THREE.Vector3(-0.206, 0.95, 0.576);
+
   let cachedTennisAnthKey = '';
   const cachedTennisImpact = new THREE.Vector3(-0.712, 1.194, 0.948);
+
   let cachedPadelAnthKey = '';
   const cachedPadelImpact = new THREE.Vector3(-0.56, 1.10, 0.84);
+
+  let cachedFootballAnthKey = '';
+  const cachedFootballBall = new THREE.Vector3(-0.205, 0.114, 0.564);
+  const cachedFootballAnkle = new THREE.Vector3(-0.205, 0.18, 0.42);
+  const cachedFootballPlant = new THREE.Vector3(0.08, 0.04, 0.20);
+
+  let cachedBasketballAnthKey = '';
+  const cachedBasketballRelease = new THREE.Vector3(-0.14, 2.05, 0.28);
+
+  let cachedVolleyballAnthKey = '';
+  const cachedVolleyballContact = new THREE.Vector3(-0.18, 2.35, 0.22);
+
+  let cachedBoxingAnthKey = '';
+  const cachedBoxingLeftForefoot = new THREE.Vector3(0.14, 0.002, 0.18);
+  const cachedBoxingRightForefoot = new THREE.Vector3(-0.14, 0.002, -0.18);
+
   let cachedGolfAnthKey = '';
+  let cachedGolfClubScale = 0.92;
+  let cachedGolfDropY = 0;
+  const cachedGolfG0 = new THREE.Vector3(0, 0.82, 0.18);
   const cachedGolfTeePos = new THREE.Vector3(0.08, 0.056, 0.58);
+  const cachedGolfLaunchDir = new THREE.Vector3(1, 0.22, -0.04).normalize();
+
+  // Extra scratch math for multi-sport IK & prop solvers (zero GC per frame)
   const golfClubM4 = new THREE.Matrix4();
-  const golfRightHandM4 = new THREE.Matrix4();
-  const golfRightTarget = new THREE.Vector3();
+  const golfHandM4 = new THREE.Matrix4();
+  const golfQClub = new THREE.Quaternion();
+  const golfQSpin = new THREE.Quaternion();
   const golfAxisX = new THREE.Vector3();
   const golfAxisZ = new THREE.Vector3();
+  const golfShL = new THREE.Vector3();
+  const golfShR = new THREE.Vector3();
+  const golfAuthGrip = new THREE.Vector3();
+  const golfOR = new THREE.Vector3();
+  const golfMid = new THREE.Vector3();
+  const golfFront = new THREE.Vector3();
+  const golfRotV0 = new THREE.Vector3();
+  const golfRotV = new THREE.Vector3();
+  const golfP = new THREE.Vector3();
+  const golfA = new THREE.Vector3();
+  const golfTrial = new THREE.Vector3();
+  const golfLo = new THREE.Vector3();
+  const golfHi = new THREE.Vector3();
+  const golfTipQL = new THREE.Quaternion();
+  const golfTipQR = new THREE.Quaternion();
+  const golfLinInvL = new THREE.Matrix3();
+  const golfLinInvR = new THREE.Matrix3();
+  const golfCheckE = new THREE.Vector3();
+  const golfCheckL = new THREE.Vector3();
+  const golfCheckW = new THREE.Vector3();
+  const footQScratch = new THREE.Quaternion();
+  const footQScratchB = new THREE.Quaternion();
+  const footQPelvInv = new THREE.Quaternion();
+  const footOffScratch = new THREE.Vector3();
+  const fkUpperQ = new THREE.Quaternion();
+  const fkLowerQ = new THREE.Quaternion();
+  const fkTwistQ = new THREE.Quaternion();
+  const fkTipQ = new THREE.Quaternion();
+  const padelBlendQ = new THREE.Quaternion();
+  const padelTargetQ = new THREE.Quaternion();
+  const supportMat = new THREE.Matrix4();
+  const rowParentInv = new THREE.Matrix4();
+  const rowLinInv = new THREE.Matrix3();
+  const rowVecA = new THREE.Vector3();
+  const rowVecB = new THREE.Vector3();
+  const crawlShW = new THREE.Vector3();
+  const crawlWTarget = new THREE.Vector3();
+  const crawlETarget = new THREE.Vector3();
+  const crawlPoleP = new THREE.Vector3();
+  const crawlTipQ = new THREE.Quaternion();
+  const cheekLocal = new THREE.Vector3();
+  const cheekNormLocal = new THREE.Vector3();
+  const cheekTargetRoot = new THREE.Vector3();
+  const triA = new THREE.Vector3();
+  const triB = new THREE.Vector3();
+  const triC = new THREE.Vector3();
+  const triN = new THREE.Vector3();
+  const triCentroid = new THREE.Vector3();
+  const triM4 = new THREE.Matrix4();
 
   // Sex & Age morphing target colors (zero per-frame allocations)
   const hairMaleYoung = new THREE.Color(0x3e2b20);
@@ -3010,24 +3226,24 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
   };
 
   /**
-   * Exact minimum Y of ALL 165 rendered vertices of a foot mesh in pedestal (`root`) coordinates,
-   * also returning the argmin vertex position for realistic shadow blob placement.
+   * Exact minimum Y of ALL physical foot meshes (arched foot tube + calcaneus heel + 5 toes!)
+   * in pedestal (`root`) coordinates, guaranteeing ZERO vertices of ANY foot mesh dip below floor!
    */
   const minFootY = (
-    foot: THREE.Mesh,
+    leg: LegRig,
     rInv: THREE.Matrix4,
     outContact: THREE.Vector3
   ): number => {
-    footToRoot.multiplyMatrices(rInv, foot.matrixWorld);
+    footToRoot.multiplyMatrices(rInv, leg.anklePivot.matrixWorld);
     const e = footToRoot.elements;
-    const pos = foot.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const verts = leg.footVertsAnkle;
     let minY = Infinity;
     let bestX = 0;
     let bestZ = 0;
-    for (let i = 0; i < pos.count; i += 1) {
-      const px = pos.getX(i);
-      const py = pos.getY(i);
-      const pz = pos.getZ(i);
+    for (let i = 0; i < verts.length; i += 3) {
+      const px = verts[i];
+      const py = verts[i + 1];
+      const pz = verts[i + 2];
       const y = e[1] * px + e[5] * py + e[9] * pz + e[13];
       if (y < minY) {
         minY = y;
@@ -3037,6 +3253,57 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
     }
     outContact.set(bestX, minY, bestZ);
     return minY;
+  };
+
+  /**
+   * Minimum Y of all physical foot/heel/toe vertices in unscaled ankle coordinates after rotating by `qFoot`.
+   */
+  const lowestRotatedFootY = (leg: LegRig, qFoot: THREE.Quaternion): number => {
+    const verts = leg.footVertsAnkle;
+    let minY = Infinity;
+    for (let i = 0; i < verts.length; i += 3) {
+      tmpV1.set(verts[i], verts[i + 1], verts[i + 2]).applyQuaternion(qFoot);
+      if (tmpV1.y < minY) minY = tmpV1.y;
+    }
+    return minY;
+  };
+
+  /**
+   * Finds the exact rendered hand-surface vertex (palm + fingers) maximizing dot(v_root, dirRoot),
+   * eliminating ball air-gaps & hand penetration in Basketball & Volleyball!
+   */
+  const findHandSupportPoint = (
+    meshes: THREE.Mesh[],
+    dirRoot: THREE.Vector3,
+    rInv: THREE.Matrix4,
+    outPt: THREE.Vector3
+  ) => {
+    let bestDot = -Infinity;
+    let bx = 0;
+    let by = 0;
+    let bz = 0;
+    for (let m = 0; m < meshes.length; m += 1) {
+      const mesh = meshes[m];
+      supportMat.multiplyMatrices(rInv, mesh.matrixWorld);
+      const e = supportMat.elements;
+      const pos = mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = 0; i < pos.count; i += 1) {
+        const px = pos.getX(i);
+        const py = pos.getY(i);
+        const pz = pos.getZ(i);
+        const rx = e[0] * px + e[4] * py + e[8] * pz + e[12];
+        const ry = e[1] * px + e[5] * py + e[9] * pz + e[13];
+        const rz = e[2] * px + e[6] * py + e[10] * pz + e[14];
+        const d = rx * dirRoot.x + ry * dirRoot.y + rz * dirRoot.z;
+        if (d > bestDot) {
+          bestDot = d;
+          bx = rx;
+          by = ry;
+          bz = rz;
+        }
+      }
+    }
+    outPt.set(bx, by, bz);
   };
 
   const boneFrame = (out: THREE.Quaternion, hingeX: THREE.Vector3, dir: THREE.Vector3) => {
@@ -3166,50 +3433,256 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
   };
 
   /**
-   * Synchronizes the Golf driver from the lead LEFT hand, then locks the trail RIGHT hand
-   * tightly onto the lower grip (-0.082m along shaft) via analytical 3D 2-bone IK!
+   * Synchronizes the Padel carbon racket with controlled face orientation near .54 contact
+   * (blends cleanly toward N = normalize(0.05, 0.12, 1) over .49-.53 and back off over .55-.62!).
    */
-  const syncGolfClubAndTrailHand = (heightScale: number, ageKyphosisRad: number) => {
-    const clubScale = Math.max(0.74, Math.min(1.08, (0.86 - ageKyphosisRad * 0.55) * heightScale));
-    golfClubGroup.scale.setScalar(clubScale);
-    syncRigidHandProp(golfClubGroup, golfLeadSocket, leftArm.handAnchor, 0);
+  const syncPadelRacket = (phase01: number) => {
+    syncRigidHandProp(padelGroup, padelSocket, rightArm.handAnchor, 0.125);
+    const wIn = smooth5((phase01 - 0.49) / 0.04);
+    const wOut = 1 - smooth5((phase01 - 0.55) / 0.07);
+    const wFace = wIn * wOut;
+    if (wFace > 1e-4) {
+      // Preserve rigid grip point ikTargetW while orienting face cleanly toward PADEL_TARGET_N
+      tmpV2.set(0, 1, 0).applyQuaternion(padelGroup.quaternion);
+      tmpV2.addScaledVector(PADEL_TARGET_N, -tmpV2.dot(PADEL_TARGET_N));
+      if (tmpV2.lengthSq() < 1e-6) tmpV2.set(0, 1, 0);
+      tmpV2.normalize();
+      tmpV1.crossVectors(tmpV2, PADEL_TARGET_N).normalize();
+      padelTargetQ.setFromRotationMatrix(ikBasis.makeBasis(tmpV1, tmpV2, PADEL_TARGET_N));
+      padelBlendQ.copy(padelGroup.quaternion).slerp(padelTargetQ, wFace);
+      padelGroup.quaternion.copy(padelBlendQ);
+      tmpV2.set(0, 1, 0).applyQuaternion(padelBlendQ);
+      padelGroup.position.copy(ikTargetW).addScaledVector(tmpV2, 0.125);
+      padelGroup.updateMatrixWorld(true);
+    }
+  };
 
-    // Right hand target sits 0.082m below left hand along -Y_club (tmpV2 points toward butt cap!)
-    golfRightTarget.copy(golfClubGroup.position).addScaledVector(tmpV2, -0.082 * clubScale);
+  /**
+   * Constraint-tested Golf Driver Swing Solver:
+   * - Forefoot-planted Lead leg (flat, yaw +14 deg) & Trail leg (pivots up onto toe around fixed forefoot!)
+   * - Tilted 57-deg driver swing plane with exact profile-fitted shaft length & >= 20mm floor clearance
+   * - Exact dual-hand IK locking BOTH left and right hands onto the black grip at 0.00 mm residual!
+   */
+  const solveGolfRig = (
+    phase01: number,
+    H: number,
+    T: number,
+    fitMode: boolean
+  ) => {
+    const D = Math.PI / 180;
+    const gTrack = sampleGolfTrack(phase01);
 
-    // Exact right hand orientation in root space = M_club_root * GOLF_RIGHT_HAND_FROM_CLUB
-    golfClubM4.makeBasis(tmpV1, tmpV2, tmpV3);
-    golfRightHandM4.multiplyMatrices(golfClubM4, GOLF_RIGHT_HAND_FROM_CLUB);
-    golfAxisX.set(golfRightHandM4.elements[0], golfRightHandM4.elements[1], golfRightHandM4.elements[2]).normalize();
-    golfAxisZ.set(golfRightHandM4.elements[8], golfRightHandM4.elements[9], golfRightHandM4.elements[10]).normalize();
+    // 1. Solve forefoot-planted legs for both Lead (s=+1) and Trail (s=-1)
+    const applyGolfLegs = (dropY: number) => {
+      pelvisPivot.position.set(gTrack.pelvisX, gTrack.pelvisY - dropY / H, 0);
+      root.updateMatrixWorld(true);
+      footQPelvInv.copy(pelvisPivot.quaternion).invert();
 
-    const rParent = rightArm.shoulderPivot.parent!;
-    rParent.updateWorldMatrix(true, false);
+      for (const s of [-1, 1]) {
+        const leg = s === 1 ? leftLeg : rightLeg;
+        const yawRad = (s === 1 ? 14 : gTrack.trailFootYawDeg) * D;
+        const pitchRad = (s === 1 ? 0 : gTrack.trailFootPitchDeg) * D;
+        footQScratch.setFromAxisAngle(axY, yawRad);
+        footQScratchB.setFromAxisAngle(axX, pitchRad);
+        footQScratch.multiply(footQScratchB);
+
+        footOffScratch.copy(FOREFOOT_SOCKET).applyQuaternion(footQScratch);
+        const low = lowestRotatedFootY(leg, footQScratch);
+        tmpV1.set(
+          (s * 0.19 - footOffScratch.x) * T,
+          0.002001 - H * low,
+          (0.11 - footOffScratch.z) * T
+        );
+        ikTipQ.copy(footQPelvInv).multiply(footQScratch);
+        ikPole.set(s * 0.23, 0, 1).applyQuaternion(footQPelvInv).normalize();
+        solveContact(leg.hipPivot, leg.kneePivot, leg.anklePivot, tmpV1, ZERO_VEC, ikTipQ, ikPole, false);
+      }
+      root.updateMatrixWorld(true);
+    };
+
+    applyGolfLegs(fitMode ? 0 : cachedGolfDropY);
     rootInv.copy(root.matrixWorld).invert();
-    ikParentToRoot.multiplyMatrices(rootInv, rParent.matrixWorld);
+
+    // Record pre-IK left GRIP_SOCKET as authoredGrip seed
+    golfAuthGrip.copy(GRIP_SOCKET).applyMatrix4(leftArm.handAnchor.matrixWorld).applyMatrix4(rootInv);
+    leftArm.shoulderPivot.getWorldPosition(golfShL);
+    golfShL.applyMatrix4(rootInv);
+    rightArm.shoulderPivot.getWorldPosition(golfShR);
+    golfShR.applyMatrix4(rootInv);
+
+    // 2. Tilted 57-deg swing-plane club orientation Q(p)
+    const phiRad = gTrack.clubPhiDeg * D;
+    golfQSpin.setFromAxisAngle(GOLF_AXIS, phiRad);
+    golfQClub.copy(golfQSpin).multiply(GOLF_Q_BASE);
+
+    if (fitMode) {
+      // Profile-fit driver length k & pelvis drop at .54 impact so head meets realistic tee height!
+      cachedGolfG0
+        .addVectors(golfShL, golfShR)
+        .multiplyScalar(0.5)
+        .add(tmpV1.set(-0.082 * T, -0.448 * Math.min(H, 1.0), 0.182 * T));
+      tmpV2.copy(driverFaceMarkerClub).applyQuaternion(golfQClub);
+      const dy = Math.max(0.35, -tmpV2.y);
+      const kFit = Math.min(1.13, Math.max(0.72, (cachedGolfG0.y - 0.085) / dy));
+      const dropFit = cachedGolfG0.y - 0.085 - kFit * dy;
+      cachedGolfClubScale = kFit;
+      cachedGolfDropY = dropFit;
+      cachedGolfG0.y -= dropFit;
+
+      // Re-solve planted legs with final dropFit and refresh shoulder/authoredGrip landmarks
+      applyGolfLegs(dropFit);
+      rootInv.copy(root.matrixWorld).invert();
+      golfAuthGrip.copy(GRIP_SOCKET).applyMatrix4(leftArm.handAnchor.matrixWorld).applyMatrix4(rootInv);
+      leftArm.shoulderPivot.getWorldPosition(golfShL);
+      golfShL.applyMatrix4(rootInv);
+      rightArm.shoulderPivot.getWorldPosition(golfShR);
+      golfShR.applyMatrix4(rootInv);
+    }
+
+    const k = cachedGolfClubScale;
+    golfOR.set(0, -0.082 * k, 0).applyQuaternion(golfQClub);
+
+    // Exact floor clearance constraint across ALL 3 driver-head meshes' vertices (min head Y >= +20.2 mm!)
+    let minHeadVertY = Infinity;
+    for (let i = 0; i < driverHeadVertsClub.length; i += 3) {
+      tmpV1.set(driverHeadVertsClub[i], driverHeadVertsClub[i + 1], driverHeadVertsClub[i + 2]).applyQuaternion(golfQClub);
+      if (tmpV1.y < minHeadVertY) minHeadVertY = tmpV1.y;
+    }
+    const minGripY = 0.0202 - k * minHeadVertY;
+
+    // 3. Build desired root-space hand orientations for BOTH Lead (L) & Trail (R) hands
+    golfClubM4.makeRotationFromQuaternion(golfQClub);
+    const buildClubHandTipQ = (
+      parent: THREE.Object3D,
+      handFromClub: THREE.Matrix4,
+      outTipQ: THREE.Quaternion,
+      outLinInv: THREE.Matrix3
+    ) => {
+      golfHandM4.multiplyMatrices(golfClubM4, handFromClub);
+      golfAxisX.set(golfHandM4.elements[0], golfHandM4.elements[1], golfHandM4.elements[2]).normalize();
+      golfAxisZ.set(golfHandM4.elements[8], golfHandM4.elements[9], golfHandM4.elements[10]).normalize();
+      parent.updateWorldMatrix(true, false);
+      ikParentToRoot.multiplyMatrices(rootInv, parent.matrixWorld);
+      ikLin.setFromMatrix4(ikParentToRoot);
+      outLinInv.copy(ikLin).invert();
+      ikLinT.copy(ikLin).transpose();
+      ikGripX.copy(golfAxisX).applyMatrix3(outLinInv).normalize();
+      ikGripN.copy(golfAxisZ).applyMatrix3(ikLinT).normalize();
+      ikGripN.addScaledVector(ikGripX, -ikGripN.dot(ikGripX)).normalize();
+      ikGripY.crossVectors(ikGripN, ikGripX).normalize();
+      outTipQ.setFromRotationMatrix(ikBasis.makeBasis(ikGripX, ikGripY, ikGripN));
+    };
+
+    buildClubHandTipQ(leftArm.shoulderPivot.parent!, GOLF_LEAD_HAND_FROM_CLUB, golfTipQL, golfLinInvL);
+    buildClubHandTipQ(rightArm.shoulderPivot.parent!, GOLF_RIGHT_HAND_FROM_CLUB, golfTipQR, golfLinInvR);
+
+    // 4. Construct tilted swing-arc grip path P + bisect A -> P to guarantee exact dual-hand reachability!
+    ikParentToRoot.multiplyMatrices(rootInv, thoraxPivot.matrixWorld);
     ikLin.setFromMatrix4(ikParentToRoot);
-    ikLinInv.copy(ikLin).invert();
-    ikLinT.copy(ikLin).transpose();
+    golfFront.set(0, 0, 1).applyMatrix3(ikLin).normalize();
 
-    ikGripX.copy(golfAxisX).applyMatrix3(ikLinInv).normalize();
-    ikGripN.copy(golfAxisZ).applyMatrix3(ikLinT).normalize();
-    ikGripN.addScaledVector(ikGripX, -ikGripN.dot(ikGripX)).normalize();
-    ikGripY.crossVectors(ikGripN, ikGripX).normalize();
-    ikTipQ.setFromRotationMatrix(ikBasis.makeBasis(ikGripX, ikGripY, ikGripN));
+    golfMid.addVectors(golfShL, golfShR).sub(golfOR).multiplyScalar(0.5);
+    golfRotV0.copy(GOLF_ARM_V).applyAxisAngle(GOLF_AXIS, 4 * D);
+    golfRotV.copy(GOLF_ARM_V).applyAxisAngle(GOLF_AXIS, phiRad);
+    golfP.copy(cachedGolfG0).sub(golfRotV0).add(golfRotV);
+    const halfD = (phiRad - 4 * D) * 0.5;
+    const wArc = Math.sin(halfD) * Math.sin(halfD);
+    golfP.lerp(golfAuthGrip, Math.min(1, 1.3 * wArc));
+    tmpV1.subVectors(golfP, golfShL);
+    const dSL = tmpV1.length();
+    if (dSL > 1e-5) {
+      tmpV1.multiplyScalar(0.527 / dSL).add(golfShL);
+      golfP.lerp(tmpV1, wArc);
+    }
+    const frontDot = tmpV1.subVectors(golfP, golfMid).dot(golfFront);
+    if (frontDot < 0.14) {
+      golfP.addScaledVector(golfFront, 0.14 - frontDot);
+    }
+    golfA.copy(golfMid).addScaledVector(golfFront, 0.18);
+    if (golfA.y < minGripY) golfA.y = minGripY;
+    if (golfP.y < minGripY) golfP.y = minGripY;
 
-    ikPole.set(-0.46, -0.74, -0.48).normalize();
+    // Exact convex reach check in solver coordinates: wrist ray in [0.038, 0.528] => 0.00 mm grip slip & athletic straight lead arm!
+    const isGolfGripValid = (gCandidate: THREE.Vector3): boolean => {
+      // Left arm check (offset = 0)
+      golfCheckE.subVectors(gCandidate, golfShL);
+      golfCheckL.copy(golfCheckE).applyMatrix3(golfLinInvL);
+      golfCheckW.copy(GRIP_SOCKET).applyQuaternion(golfTipQL);
+      golfCheckL.sub(golfCheckW);
+      const wLenL = golfCheckL.length();
+      if (wLenL > 0.530 || wLenL < 0.038) return false;
+
+      // Right arm check (offset = golfOR)
+      golfCheckE.copy(gCandidate).add(golfOR).sub(golfShR);
+      golfCheckL.copy(golfCheckE).applyMatrix3(golfLinInvR);
+      golfCheckW.copy(GRIP_SOCKET).applyQuaternion(golfTipQR);
+      golfCheckL.sub(golfCheckW);
+      const wLenR = golfCheckL.length();
+      if (wLenR > 0.530 || wLenR < 0.038) return false;
+      return true;
+    };
+
+    if (!isGolfGripValid(golfP)) {
+      golfLo.copy(golfA);
+      golfHi.copy(golfP);
+      if (isGolfGripValid(golfLo)) {
+        for (let iter = 0; iter < 32; iter += 1) {
+          golfTrial.addVectors(golfLo, golfHi).multiplyScalar(0.5);
+          if (isGolfGripValid(golfTrial)) golfLo.copy(golfTrial);
+          else golfHi.copy(golfTrial);
+        }
+        golfP.copy(golfLo);
+      } else {
+        golfP.copy(golfA);
+      }
+    }
+
+    // 5. Place rigid golf club & solve BOTH lead and trail arms to exact 0.00 mm grip contact!
+    golfClubGroup.position.copy(golfP);
+    golfClubGroup.quaternion.copy(golfQClub);
+    golfClubGroup.scale.setScalar(k);
+    golfClubGroup.updateMatrixWorld(true);
+
+    ikPole.set(0.42, -0.75, -0.45).normalize();
+    solveContact(
+      leftArm.shoulderPivot,
+      leftArm.elbowPivot,
+      leftArm.handAnchor,
+      golfP,
+      GRIP_SOCKET,
+      golfTipQL,
+      ikPole,
+      true,
+      leftArm.forearmTwistPivot
+    );
+    applyHandGrip(leftArm, 1.0);
+
+    tmpV1.copy(golfP).add(golfOR);
+    ikPole.set(-0.42, -0.75, -0.45).normalize();
     solveContact(
       rightArm.shoulderPivot,
       rightArm.elbowPivot,
       rightArm.handAnchor,
-      golfRightTarget,
+      tmpV1,
       GRIP_SOCKET,
-      ikTipQ,
+      golfTipQR,
       ikPole,
       true,
       rightArm.forearmTwistPivot
     );
     applyHandGrip(rightArm, 1.0);
+
+    if (fitMode) {
+      // Exact driver-face contact tangent (no artificial Y clamp!)
+      tmpV2.copy(driverFaceNormalClub).applyQuaternion(golfQClub).normalize();
+      cachedGolfLaunchDir.copy(tmpV2);
+      cachedGolfTeePos
+        .copy(driverFaceMarkerClub)
+        .multiplyScalar(k)
+        .applyQuaternion(golfQClub)
+        .add(golfP)
+        .addScaledVector(tmpV2, 0.024);
+    }
   };
 
   /**
@@ -3298,11 +3771,19 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
 
     leftLeg.hipPivot.rotation.set(pose.leftHipPitch, pose.leftHipYaw, pose.leftHipRoll);
     leftLeg.kneePivot.rotation.set(pose.leftKneeFlex, 0, 0);
-    leftLeg.anklePivot.rotation.set(-pose.leftAnkleDorsi, 0, 0);
-
     rightLeg.hipPivot.rotation.set(pose.rightHipPitch, pose.rightHipYaw, pose.rightHipRoll);
     rightLeg.kneePivot.rotation.set(pose.rightKneeFlex, 0, 0);
-    rightLeg.anklePivot.rotation.set(-pose.rightAnkleDorsi, 0, 0);
+
+    if (sportId === 'breaststroke') {
+      // Authentic breaststroke whip-kick ankle turnout (0..26 deg) & eversion (0..10 deg)!
+      const D = Math.PI / 180;
+      const bAnkle = sampleBreaststrokeAnkle(pose.propProgress);
+      leftLeg.anklePivot.rotation.set(-pose.leftAnkleDorsi, bAnkle.turnDeg * D, bAnkle.eversionDeg * D, 'YXZ');
+      rightLeg.anklePivot.rotation.set(-pose.rightAnkleDorsi, -bAnkle.turnDeg * D, -bAnkle.eversionDeg * D, 'YXZ');
+    } else {
+      leftLeg.anklePivot.rotation.set(-pose.leftAnkleDorsi, 0, 0, 'XYZ');
+      rightLeg.anklePivot.rotation.set(-pose.rightAnkleDorsi, 0, 0, 'XYZ');
+    }
   };
 
   /**
@@ -3429,62 +3910,137 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
     headSkinMat.roughness = 0.48 + graying * 0.10;
     boneMat.color.copy(boneYoung).lerp(boneAged, graying * 0.85);
 
-    // Cache exact .54 contact sweet-spot for Tennis, Padel, and Golf whenever profile changes
+    // Cache exact profile-dependent contact landmarks whenever anthropometry changes
     if (metrics.sportId === 'tennis' && cachedTennisAnthKey !== anthKey) {
       cachedTennisAnthKey = anthKey;
-      const impactPose = evaluateSportPose('tennis', 0.54);
+      const impactPose = evaluateSportPose('tennis', 0.54, H);
       bodyScaleGroup.position.y = 0;
       applyBasePose(impactPose, 'tennis', derived);
       root.updateMatrixWorld(true);
       rootInv.copy(root.matrixWorld).invert();
-      const lMin = minFootY(leftLeg.foot, rootInv, leftSoleWorld);
-      const rMin = minFootY(rightLeg.foot, rootInv, rightSoleWorld);
+      const lMin = minFootY(leftLeg, rootInv, leftSoleWorld);
+      const rMin = minFootY(rightLeg, rootInv, rightSoleWorld);
       bodyScaleGroup.position.y = 0.002001 - Math.min(lMin, rMin);
       syncRigidHandProp(racketGroup, racketSocket, rightArm.handAnchor, 0.160);
       cachedTennisImpact.set(0, 0.270, 0.0374).applyMatrix4(racketGroup.matrixWorld).applyMatrix4(rootInv);
     } else if (metrics.sportId === 'padel' && cachedPadelAnthKey !== anthKey) {
       cachedPadelAnthKey = anthKey;
-      const impactPose = evaluateSportPose('padel', 0.54);
+      const impactPose = evaluateSportPose('padel', 0.54, H);
       bodyScaleGroup.position.y = 0;
       applyBasePose(impactPose, 'padel', derived);
       root.updateMatrixWorld(true);
       rootInv.copy(root.matrixWorld).invert();
-      const lMin = minFootY(leftLeg.foot, rootInv, leftSoleWorld);
-      const rMin = minFootY(rightLeg.foot, rootInv, rightSoleWorld);
+      const lMin = minFootY(leftLeg, rootInv, leftSoleWorld);
+      const rMin = minFootY(rightLeg, rootInv, rightSoleWorld);
       bodyScaleGroup.position.y = 0.002001 - Math.min(lMin, rMin);
-      syncRigidHandProp(padelGroup, padelSocket, rightArm.handAnchor, 0.125);
-      cachedPadelImpact.set(0, 0.172, 0.055).applyMatrix4(padelGroup.matrixWorld).applyMatrix4(rootInv);
+      syncPadelRacket(0.54);
+      // Exact front-face surface offset: 0.0195 (face plane) + 0.034 (padel ball radius) = 0.0535!
+      cachedPadelImpact.set(0, 0.172, 0.0535).applyMatrix4(padelGroup.matrixWorld).applyMatrix4(rootInv);
     } else if (metrics.sportId === 'golf' && cachedGolfAnthKey !== anthKey) {
       cachedGolfAnthKey = anthKey;
-      const impactPose = evaluateSportPose('golf', 0.54);
+      const impactPose = evaluateSportPose('golf', 0.54, H);
       bodyScaleGroup.position.y = 0;
       applyBasePose(impactPose, 'golf', derived);
+      solveGolfRig(0.54, H, T, true);
+    } else if (metrics.sportId === 'football' && cachedFootballAnthKey !== anthKey) {
+      cachedFootballAnthKey = anthKey;
+      const D = Math.PI / 180;
+      const impactPose = evaluateSportPose('football', 0.48, H);
+      bodyScaleGroup.position.y = 0;
+      applyBasePose(impactPose, 'football', derived);
       root.updateMatrixWorld(true);
       rootInv.copy(root.matrixWorld).invert();
-      const lMin = minFootY(leftLeg.foot, rootInv, leftSoleWorld);
-      const rMin = minFootY(rightLeg.foot, rootInv, rightSoleWorld);
+      const lMin = minFootY(leftLeg, rootInv, leftSoleWorld);
+      const rMin = minFootY(rightLeg, rootInv, rightSoleWorld);
       bodyScaleGroup.position.y = 0.002001 - Math.min(lMin, rMin);
-      const clubScale = Math.max(0.74, Math.min(1.08, (0.86 - derived.ageKyphosisRad * 0.55) * H));
-      golfClubGroup.scale.setScalar(clubScale);
-      syncRigidHandProp(golfClubGroup, golfLeadSocket, leftArm.handAnchor, 0);
-      cachedGolfTeePos.set(-0.056, 0.014, 0.054).applyMatrix4(driverHeadGroup.matrixWorld).applyMatrix4(rootInv);
-      cachedGolfTeePos.y = Math.max(0.044, Math.min(0.16, cachedGolfTeePos.y));
+      root.updateMatrixWorld(true);
+      rootInv.copy(root.matrixWorld).invert();
+      // Planted left forefoot landmark at .480
+      cachedFootballPlant.copy(FOREFOOT_SOCKET).applyMatrix4(leftLeg.anklePivot.matrixWorld).applyMatrix4(rootInv);
+
+      // Exact dorsal forefoot indexed triangle 234 (indices 702..704) on rightLeg.foot at body-frame pitch +65 deg!
+      const fGeo = rightLeg.foot.geometry;
+      const idx = fGeo.getIndex();
+      const posAttr = fGeo.getAttribute('position') as THREE.BufferAttribute;
+      const i0 = idx ? idx.getX(702) : 702;
+      const i1 = idx ? idx.getX(703) : 703;
+      const i2 = idx ? idx.getX(704) : 704;
+      rightLeg.foot.updateMatrix();
+      footQScratch.setFromAxisAngle(axX, 65 * D);
+      triM4.makeRotationFromQuaternion(footQScratch).multiply(rightLeg.foot.matrix);
+      triA.fromBufferAttribute(posAttr, i0).applyMatrix4(triM4);
+      triB.fromBufferAttribute(posAttr, i1).applyMatrix4(triM4);
+      triC.fromBufferAttribute(posAttr, i2).applyMatrix4(triM4);
+      triA.set(triA.x * T, triA.y * H, triA.z * T);
+      triB.set(triB.x * T, triB.y * H, triB.z * T);
+      triC.set(triC.x * T, triC.y * H, triC.z * T);
+      triCentroid.copy(triA).add(triB).add(triC).multiplyScalar(1 / 3);
+      tmpV1.subVectors(triB, triA);
+      tmpV2.subVectors(triC, triA);
+      triN.crossVectors(tmpV1, tmpV2).normalize();
+      if (triN.z < 0) triN.negate(); // outward dorsal-forward normal
+
+      // Ankle-to-ball offset O = F + 0.112 * N -> solve right ankle A at 32-deg knee flexion!
+      tmpV3.copy(triCentroid).addScaledVector(triN, 0.112);
+      const bx = cachedFootballPlant.x - 0.215 * T;
+      const by = 0.114;
+      const ax = bx - tmpV3.x;
+      const ay = by - tmpV3.y;
+      rightLeg.hipPivot.getWorldPosition(tmpV1);
+      tmpV1.applyMatrix4(rootInv); // right hip J in root space
+      const d2 = 0.425 * 0.425 + 0.405 * 0.405 + 2 * 0.425 * 0.405 * Math.cos(32 * D);
+      const dxN = (ax - tmpV1.x) / T;
+      const dyN = (ay - tmpV1.y) / H;
+      const az = tmpV1.z + T * Math.sqrt(Math.max(0.01, d2 - dxN * dxN - dyN * dyN));
+      cachedFootballAnkle.set(ax, ay, az);
+      cachedFootballBall.set(bx, by, az + tmpV3.z);
+    } else if (metrics.sportId === 'basketball' && cachedBasketballAnthKey !== anthKey) {
+      cachedBasketballAnthKey = anthKey;
+      const relPose = evaluateSportPose('basketball', 0.48, H);
+      bodyScaleGroup.position.y = 0;
+      applyBasePose(relPose, 'basketball', derived);
+      root.updateMatrixWorld(true);
+      rootInv.copy(root.matrixWorld).invert();
+      const lMin = minFootY(leftLeg, rootInv, leftSoleWorld);
+      const rMin = minFootY(rightLeg, rootInv, rightSoleWorld);
+      bodyScaleGroup.position.y = 0.002001 + Math.max(0, relPose.airborneHeight) - Math.min(lMin, rMin);
+      root.updateMatrixWorld(true);
+      rootInv.copy(root.matrixWorld).invert();
+      findHandSupportPoint(rightHandSurfaceMeshes, BBALL_DIR, rootInv, cachedBasketballRelease);
+      cachedBasketballRelease.addScaledVector(BBALL_DIR, 0.122);
+    } else if (metrics.sportId === 'volleyball' && cachedVolleyballAnthKey !== anthKey) {
+      cachedVolleyballAnthKey = anthKey;
+      const spikePose = evaluateSportPose('volleyball', 0.54, H);
+      bodyScaleGroup.position.y = 0;
+      applyBasePose(spikePose, 'volleyball', derived);
+      root.updateMatrixWorld(true);
+      rootInv.copy(root.matrixWorld).invert();
+      const lMin = minFootY(leftLeg, rootInv, leftSoleWorld);
+      const rMin = minFootY(rightLeg, rootInv, rightSoleWorld);
+      bodyScaleGroup.position.y = 0.002001 + Math.max(0, spikePose.airborneHeight) - Math.min(lMin, rMin);
+      root.updateMatrixWorld(true);
+      rootInv.copy(root.matrixWorld).invert();
+      findHandSupportPoint(rightHandSurfaceMeshes, VBALL_DIR, rootInv, cachedVolleyballContact);
+      cachedVolleyballContact.addScaledVector(VBALL_DIR, 0.105);
+    } else if (metrics.sportId === 'boxing' && cachedBoxingAnthKey !== anthKey) {
+      cachedBoxingAnthKey = anthKey;
+      // Grounded, 100%-reachable orthodox boxing stance forefeet (left lead forward-left, right rear back-right)
+      cachedBoxingLeftForefoot.set(0.115 * T, 0.002001, 0.245 * T);
+      cachedBoxingRightForefoot.set(-0.145 * T, 0.002001, -0.215 * T);
     }
 
     // 1. Reset ground lift & apply base FK pose
     bodyScaleGroup.position.y = 0;
     applyBasePose(pose, metrics.sportId, derived);
 
-    // 2. Sport-specific 4-point / 2-point Analytical 3D IK & All-Vertex Exact Floor Pinning!
+    // 2. Sport-specific 4-point / 2-point Analytical 3D IK & All-Mesh Exact Floor Pinning!
     const isSwimSport = metrics.sportId === 'swimming' || metrics.sportId === 'breaststroke';
     const isGroundedOrJump =
       metrics.sportId === 'football' ||
       metrics.sportId === 'basketball' ||
       metrics.sportId === 'tennis' ||
       metrics.sportId === 'padel' ||
-      metrics.sportId === 'golf' ||
       metrics.sportId === 'running' ||
-      metrics.sportId === 'weightlifting' ||
       metrics.sportId === 'volleyball' ||
       metrics.sportId === 'boxing';
 
@@ -3492,16 +4048,13 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
       if (cachedBikeAnthKey !== anthKey) {
         cachedBikeAnthKey = anthKey;
         fitBikeForProfile(derived);
-        // Re-apply base cycling pose after profile measurement
         applyBasePose(pose, 'cycling', derived);
       }
-      // Steady seated pelvis matching fitted saddle
       pelvisPivot.position.set(0, bikePelvisY, bikePelvisZ);
       const pitch24 = (24 * Math.PI) / 180;
       pelvisPivot.quaternion.setFromAxisAngle(axX, pitch24);
       root.updateMatrixWorld(true);
 
-      // Rotate chainring & position Left/Right Crank Arms, Spindles & Rotating Pedals!
       bikeCrank.rotation.x = th;
       const DEG = Math.PI / 180;
       for (const s of [-1, 1]) {
@@ -3521,26 +4074,22 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
         placeCylinderBetween(armMesh, cylPtA, cylPtB);
         spMesh.position.set(s * 0.095, spY, spZ);
 
-        // Authentic road pedaling ankling angle beta = (10 - 8c + 4v) deg toe-down
         const beta = (10 - 8 * c + 4 * v) * DEG;
         platMesh.position.set(spX, spY, spZ);
         platMesh.rotation.set(beta, 0, 0);
 
-        // Exact leg IK locking foot cleat (0, -0.03644, 0.10104) onto pedal top surface!
         tmpV1.set(spX, spY + 0.013 * Math.cos(beta), spZ + 0.013 * Math.sin(beta));
         const bLocal = Math.atan2(T * Math.sin(beta), H * Math.cos(beta));
         ikTipQ.setFromAxisAngle(axX, bLocal - pitch24);
-        ikPole.set(0, -Math.sin(pitch24), Math.cos(pitch24)); // forward knee pole in pelvis coords
+        ikPole.set(0, -Math.sin(pitch24), Math.cos(pitch24));
         solveContact(leg.hipPivot, leg.kneePivot, leg.anklePivot, tmpV1, CLEAT_SOCKET, ikTipQ, ikPole, false);
       }
 
-      // Exact arm IK locking BOTH hands tightly onto the road-bike brake hoods!
       for (const s of [-1, 1]) {
         const arm = s === 1 ? leftArm : rightArm;
         const hoodTarget = s === 1 ? bikeHoodLeft : bikeHoodRight;
         ikGripN.set(-s, 0, 0);
         computeGripTipQ(arm.shoulderPivot.parent!, BIKE_HOOD_TANGENT, ikGripN, s, ikTipQ);
-        // Elbow pole pointing naturally downward-backward-slightly-outward in shoulder parent space
         ikPole.set(s * 0.28, -0.78, -0.56).normalize();
         solveContact(
           arm.shoulderPivot,
@@ -3562,7 +4111,6 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
       const seatTopY = 0.344;
       const pelvisYBody = seatTopY / H + 0.088;
 
-      // Compute exact ankle Z/Y in body space for stretcher cleat at (s*0.098*W, 0.20, 0.53)
       const cleatBodyY = 0.20;
       const cleatBodyZ = 0.53;
       const ankleBodyY =
@@ -3570,7 +4118,6 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
       const ankleBodyZ =
         cleatBodyZ - (CLEAT_SOCKET.y * Math.sin(bLocal) + CLEAT_SOCKET.z * Math.cos(bLocal));
 
-      // Solve seat/pelvis Z directly from keyed knee flexion so legs ALWAYS reach the foot stretchers!
       const pitch = pose.pelvisPitch;
       const hipOffY = -0.048 * Math.cos(pitch) - 0.010 * Math.sin(pitch);
       const hipOffZ = -0.048 * Math.sin(pitch) + 0.010 * Math.cos(pitch);
@@ -3585,7 +4132,6 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
       slidingSeat.position.set(0, 0.32, pelvisZBody * T);
       root.updateMatrixWorld(true);
 
-      // Position visible angled foot stretchers & solve BOTH legs onto them (heels > +96mm above floor!)
       for (const s of [-1, 1]) {
         const leg = s === 1 ? leftLeg : rightLeg;
         const stretcher = s === 1 ? leftFootStretcher : rightFootStretcher;
@@ -3597,40 +4143,51 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
 
         tmpV1.set(fx, fy, fz);
         ikTipQ.setFromAxisAngle(axX, bLocal - pitch);
-        ikPole.set(0, Math.cos(pitch), Math.sin(pitch)); // knees point upward-forward
+        ikPole.set(0, Math.cos(pitch), Math.sin(pitch));
         solveContact(leg.hipPivot, leg.kneePivot, leg.anklePivot, tmpV1, CLEAT_SOCKET, ikTipQ, ikPole, false);
       }
 
-      // Compute rigid transverse rowing handle target clamped to exact reachable interval for BOTH arms!
-      leftArm.handAnchor.getWorldPosition(leftHandWorld);
-      rightArm.handAnchor.getWorldPosition(rightHandWorld);
+      // Codex exact quadratic handle-Z solver matching desired elbowFlex (12 deg straight catch -> 94 deg finish!)
+      root.updateMatrixWorld(true);
       rootInv.copy(root.matrixWorld).invert();
-      leftHandWorld.applyMatrix4(rootInv);
-      rightHandWorld.applyMatrix4(rootInv);
-      const handleY = H * (0.57 + 0.025 * Math.cos(th));
-      let handleZ = (leftHandWorld.z + rightHandWorld.z) * 0.5;
-
-      // Clamp handleZ so both shoulders stay cleanly within 0.515m arm reach
       leftArm.shoulderPivot.getWorldPosition(tmpV1);
       tmpV1.applyMatrix4(rootInv);
-      const shToHandleY = handleY - tmpV1.y;
-      const shToHandleX = 0.15 - Math.abs(tmpV1.x);
-      const maxReachR = 0.515 * Math.min(H, T);
-      const maxDz = Math.sqrt(Math.max(0.02, maxReachR * maxReachR - shToHandleY * shToHandleY - shToHandleX * shToHandleX));
-      handleZ = Math.max(tmpV1.z + 0.16 * T, Math.min(tmpV1.z + maxDz, handleZ));
+      const handleY = tmpV1.y - 0.22 * H;
+
+      // Build left hand target orientation & solve |A + b*z|^2 = d^2 in left shoulder parent coordinates
+      ikGripH.set(-1, 0, 0);
+      const lParent = leftArm.shoulderPivot.parent!;
+      computeGripTipQ(lParent, ikGripH, ROW_PALM_N, 1, ikTipQ);
+      lParent.updateWorldMatrix(true, false);
+      rowParentInv.copy(lParent.matrixWorld).invert().multiply(root.matrixWorld);
+      rowLinInv.setFromMatrix4(rowParentInv);
+
+      rowVecA.set(0.15, handleY, 0).applyMatrix4(rowParentInv).sub(leftArm.shoulderPivot.position);
+      ikOffset.copy(GRIP_SOCKET).applyQuaternion(ikTipQ);
+      rowVecA.sub(ikOffset);
+      rowVecB.set(0, 0, 1).applyMatrix3(rowLinInv);
+
+      const targetElbow = Math.max(10 * DEG, Math.min(105 * DEG, pose.leftElbowFlex));
+      const armD2 = 0.285 * 0.285 + 0.248 * 0.248 + 2 * 0.285 * 0.248 * Math.cos(targetElbow);
+      const b2 = Math.max(1e-6, rowVecB.lengthSq());
+      const ab = rowVecA.dot(rowVecB);
+      const disc = ab * ab - b2 * (rowVecA.lengthSq() - armD2);
+      const handleZ =
+        disc >= 0
+          ? (-ab + Math.sqrt(disc)) / b2
+          : Math.max(tmpV1.z + 0.14 * T, -ab / b2);
 
       rowHandle.position.set(0, handleY, handleZ);
-      flywheel.position.set(0, 0.44, Math.max(0.92, cleatBodyZ * T + 0.38));
+      flywheel.position.set(0, 0.44, Math.max(0.96, handleZ + 0.26, cleatBodyZ * T + 0.38));
       flywheel.rotation.x = p * Math.PI * 6;
       cylPtA.set(0, handleY, handleZ);
       cylPtB.set(0, 0.44, flywheel.position.z - 0.12);
       placeCylinderBetween(rowChain, cylPtA, cylPtB);
 
-      // Lock BOTH hands cleanly onto the rigid rowing handle at x = ±0.150!
       for (const s of [-1, 1]) {
         const arm = s === 1 ? leftArm : rightArm;
         tmpV1.set(s * 0.15, handleY, handleZ);
-        ikGripH.set(-s, 0, 0); // thumbs inward toward center of handle
+        ikGripH.set(-s, 0, 0);
         computeGripTipQ(arm.shoulderPivot.parent!, ikGripH, ROW_PALM_N, s, ikTipQ);
         ikPole.set(s * 0.42, -0.70, -0.58).normalize();
         solveContact(
@@ -3646,54 +4203,309 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
         );
         applyHandGrip(arm, 1.0);
       }
-    } else if (isGroundedOrJump) {
-      // Exact all-vertex floor pin: guarantees ZERO foot vertices EVER dip below y = 0.002m!
+    } else if (metrics.sportId === 'weightlifting') {
+      // Codex exact Bar-over-Midfoot Squat Solver: motionless feet (±0.150, 0) yawed ±12 deg, 0.0mm bar drift!
+      const D = Math.PI / 180;
+      const yaw12 = 12 * D;
+      footQScratch.setFromAxisAngle(axY, yaw12);
+      const lowFootBody = lowestRotatedFootY(leftLeg, footQScratch);
+      const ankleYBody = 0.002001 / H - lowFootBody;
+
+      // Measure trapSocket Z at pelvis (0, 0, 0) -> center barbell shaft dead over midfoot marker!
+      pelvisPivot.position.set(0, 0, 0);
       root.updateMatrixWorld(true);
       rootInv.copy(root.matrixWorld).invert();
-      const lMin = minFootY(leftLeg.foot, rootInv, leftSoleWorld);
-      const rMin = minFootY(rightLeg.foot, rootInv, rightSoleWorld);
+      trapSocket.getWorldPosition(trapSocketWorld);
+      trapSocketWorld.applyMatrix4(rootInv);
+      const trapZBody = trapSocketWorld.z / T;
+      const pelvisZBody = 0.055 * Math.cos(yaw12) - trapZBody;
+
+      // Measure hip J in body space with pelvis (0, 0, pelvisZBody) -> exact pelvisY for keyed kneeFlex!
+      pelvisPivot.position.set(0, 0, pelvisZBody);
+      root.updateMatrixWorld(true);
+      rootInv.copy(root.matrixWorld).invert();
+      leftLeg.hipPivot.getWorldPosition(tmpV1);
+      tmpV1.applyMatrix4(rootInv);
+      const hipXBody = tmpV1.x / T;
+      const hipYBody0 = tmpV1.y / H;
+      const hipZBody = tmpV1.z / T;
+      const kneeRad = Math.max(6 * D, Math.min(132 * D, pose.leftKneeFlex));
+      const d2 = 0.425 * 0.425 + 0.405 * 0.405 + 2 * 0.425 * 0.405 * Math.cos(kneeRad);
+      const dxA = 0.150 - hipXBody;
+      const dzA = 0 - hipZBody;
+      const pelvisYBody = ankleYBody + Math.sqrt(Math.max(0.02, d2 - dxA * dxA - dzA * dzA)) - hipYBody0;
+
+      pelvisPivot.position.set(0, pelvisYBody, pelvisZBody);
+      root.updateMatrixWorld(true);
+      footQPelvInv.copy(pelvisPivot.quaternion).invert();
+
+      for (const s of [-1, 1]) {
+        const leg = s === 1 ? leftLeg : rightLeg;
+        footQScratch.setFromAxisAngle(axY, s * yaw12);
+        tmpV1.set(s * 0.150 * T, ankleYBody * H, 0);
+        ikTipQ.copy(footQPelvInv).multiply(footQScratch);
+        ikPole.set(s * Math.sin(yaw12), 0, Math.cos(yaw12)).applyQuaternion(footQPelvInv).normalize();
+        solveContact(leg.hipPivot, leg.kneePivot, leg.anklePivot, tmpV1, ZERO_VEC, ikTipQ, ikPole, false);
+      }
+
+      root.updateMatrixWorld(true);
+      rootInv.copy(root.matrixWorld).invert();
+      minFootY(leftLeg, rootInv, leftSoleWorld);
+      minFootY(rightLeg, rootInv, rightSoleWorld);
+
+      // Place 90kg Olympic barbell on trapSocket & lock BOTH hands onto bar shaft (±0.360)!
+      trapSocket.getWorldPosition(trapSocketWorld);
+      trapSocketWorld.applyMatrix4(rootInv);
+      barbellGroup.position.copy(trapSocketWorld);
+      for (const s of [-1, 1]) {
+        const arm = s === 1 ? leftArm : rightArm;
+        tmpV1.set(trapSocketWorld.x + s * 0.36, trapSocketWorld.y, trapSocketWorld.z);
+        ikGripH.set(-s, 0, 0);
+        computeGripTipQ(arm.shoulderPivot.parent!, ikGripH, BARBELL_PALM_N, s, ikTipQ);
+        ikPole.set(s * 0.32, -0.82, -0.48).normalize();
+        solveContact(
+          arm.shoulderPivot,
+          arm.elbowPivot,
+          arm.handAnchor,
+          tmpV1,
+          GRIP_SOCKET,
+          ikTipQ,
+          ikPole,
+          true,
+          arm.forearmTwistPivot
+        );
+        applyHandGrip(arm, 1.0);
+      }
+    } else if (metrics.sportId === 'golf') {
+      // Full forefoot-planted legs + tilted 57-deg driver swing plane + exact dual-hand 0.00mm grip IK!
+      solveGolfRig(p, H, T, false);
+      root.updateMatrixWorld(true);
+      rootInv.copy(root.matrixWorld).invert();
+      minFootY(leftLeg, rootInv, leftSoleWorld);
+      minFootY(rightLeg, rootInv, rightSoleWorld);
+    } else if (isGroundedOrJump) {
+      // Exact ALL-MESH floor pin (foot tube + calcaneus + 5 toes!): ZERO vertices EVER dip below +2.0mm!
+      root.updateMatrixWorld(true);
+      rootInv.copy(root.matrixWorld).invert();
+      const lMin = minFootY(leftLeg, rootInv, leftSoleWorld);
+      const rMin = minFootY(rightLeg, rootInv, rightSoleWorld);
       const surface = 0.002001;
       const lift = surface + Math.max(0, pose.airborneHeight) - Math.min(lMin, rMin);
       bodyScaleGroup.position.y += lift;
       leftSoleWorld.y += lift;
       rightSoleWorld.y += lift;
 
-      if (metrics.sportId === 'weightlifting') {
-        // Place Olympic barbell on upper trapezius rack socket, then lock BOTH hands onto shaft (±0.360)!
-        root.updateMatrixWorld(true);
-        rootInv.copy(root.matrixWorld).invert();
-        trapSocket.getWorldPosition(trapSocketWorld);
-        trapSocketWorld.applyMatrix4(rootInv);
-        barbellGroup.position.copy(trapSocketWorld);
+      if (metrics.sportId === 'football') {
+        // Blend right striking leg onto exact .480 dorsal-forefoot moving contact path (0.0mm ball gap, zero pass-through!)
+        const wIn = smooth5((p - 0.445) / 0.030);
+        const wOut = 1 - smooth5((p - 0.488) / 0.047);
+        const wKick = wIn * wOut;
+        if (wKick > 1e-4) {
+          root.updateMatrixWorld(true);
+          fkUpperQ.copy(rightLeg.hipPivot.quaternion);
+          fkLowerQ.copy(rightLeg.kneePivot.quaternion);
+          fkTipQ.copy(rightLeg.anklePivot.quaternion);
 
-        for (const s of [-1, 1]) {
-          const arm = s === 1 ? leftArm : rightArm;
-          tmpV1.set(trapSocketWorld.x + s * 0.36, trapSocketWorld.y, trapSocketWorld.z);
-          ikGripH.set(-s, 0, 0); // thumbs inward along bar shaft
-          computeGripTipQ(arm.shoulderPivot.parent!, ikGripH, BARBELL_PALM_N, s, ikTipQ);
-          ikPole.set(s * 0.32, -0.82, -0.48).normalize();
+          const D = Math.PI / 180;
+          const tau = (p - 0.48) / SPORT_CONFIGS.football.naturalHz;
+          tmpV1.copy(cachedFootballAnkle);
+          tmpV1.z += 8.0 * tau;
+          footQPelvInv.copy(pelvisPivot.quaternion).invert();
+          footQScratch.setFromAxisAngle(axX, 65 * D);
+          ikTipQ.copy(footQPelvInv).multiply(footQScratch);
+          ikPole.set(0, 0, 1).applyQuaternion(footQPelvInv).normalize();
+          solveContact(rightLeg.hipPivot, rightLeg.kneePivot, rightLeg.anklePivot, tmpV1, ZERO_VEC, ikTipQ, ikPole, false);
+
+          rightLeg.hipPivot.quaternion.slerp(fkUpperQ, 1 - wKick);
+          rightLeg.kneePivot.quaternion.slerp(fkLowerQ, 1 - wKick);
+          rightLeg.anklePivot.quaternion.slerp(fkTipQ, 1 - wKick);
+        }
+      } else if (metrics.sportId === 'basketball') {
+        // Exact left guide-hand IK cradling lateral ball surface (+0.122 X) during gather, peeling cleanly off over .405-.445!
+        const wGuide = p < 0.45 ? 1 - smooth5((p - 0.405) / 0.040) : 0;
+        if (wGuide > 1e-4) {
+          root.updateMatrixWorld(true);
+          rootInv.copy(root.matrixWorld).invert();
+          findHandSupportPoint(rightHandSurfaceMeshes, BBALL_DIR, rootInv, tmpV2);
+          tmpV2.addScaledVector(BBALL_DIR, 0.122); // live held ball center B
+          tmpV1.set(tmpV2.x + 0.122, tmpV2.y, tmpV2.z); // lateral guide surface target
+
+          fkUpperQ.copy(leftArm.shoulderPivot.quaternion);
+          fkLowerQ.copy(leftArm.elbowPivot.quaternion);
+          fkTwistQ.copy(leftArm.forearmTwistPivot.quaternion);
+          fkTipQ.copy(leftArm.handAnchor.quaternion);
+
+          ikGripH.set(0, 0, 1); // left thumb forward
+          ikGripN.set(-1, 0, 0); // left palm facing -X inward onto ball
+          computeGripTipQ(leftArm.shoulderPivot.parent!, ikGripH, ikGripN, 1, ikTipQ);
+          ikPole.set(0.52, -0.72, -0.45).normalize();
           solveContact(
-            arm.shoulderPivot,
-            arm.elbowPivot,
-            arm.handAnchor,
+            leftArm.shoulderPivot,
+            leftArm.elbowPivot,
+            leftArm.handAnchor,
             tmpV1,
             GRIP_SOCKET,
             ikTipQ,
             ikPole,
             true,
+            leftArm.forearmTwistPivot
+          );
+
+          leftArm.shoulderPivot.quaternion.slerp(fkUpperQ, 1 - wGuide);
+          leftArm.elbowPivot.quaternion.slerp(fkLowerQ, 1 - wGuide);
+          leftArm.forearmTwistPivot.quaternion.slerp(fkTwistQ, 1 - wGuide);
+          leftArm.handAnchor.quaternion.slerp(fkTipQ, 1 - wGuide);
+        }
+      } else if (metrics.sportId === 'boxing') {
+        // Dual planted-canvas boxing stance: stationary lead left foot + forefoot-pivoting rear right foot + cheek-hugging guard!
+        const D = Math.PI / 180;
+        const bTrack = sampleBoxingGuardTrack(p);
+        bodyScaleGroup.position.y = 0;
+        root.updateMatrixWorld(true);
+        footQPelvInv.copy(pelvisPivot.quaternion).invert();
+
+        // Lead (left) foot stays solidly planted on canvas (zero sliding during .48 power cross!)
+        footQScratch.setFromAxisAngle(axY, 18 * D);
+        footOffScratch.copy(FOREFOOT_SOCKET).applyQuaternion(footQScratch);
+        const lLow = lowestRotatedFootY(leftLeg, footQScratch);
+        tmpV1.set(
+          cachedBoxingLeftForefoot.x - footOffScratch.x * T,
+          0.002001 - H * lLow,
+          cachedBoxingLeftForefoot.z - footOffScratch.z * T
+        );
+        ikTipQ.copy(footQPelvInv).multiply(footQScratch);
+        ikPole.set(0.22, 0, 1).applyQuaternion(footQPelvInv).normalize();
+        solveContact(leftLeg.hipPivot, leftLeg.kneePivot, leftLeg.anklePivot, tmpV1, ZERO_VEC, ikTipQ, ikPole, false);
+
+        // Rear (right) foot pivots smoothly around its planted forefoot ball during .48 power cross
+        footQScratch.setFromAxisAngle(axY, bTrack.rightFootYawDeg * D);
+        footQScratchB.setFromAxisAngle(axX, bTrack.rightFootPitchDeg * D);
+        footQScratch.multiply(footQScratchB);
+        footOffScratch.copy(FOREFOOT_SOCKET).applyQuaternion(footQScratch);
+        const rLow = lowestRotatedFootY(rightLeg, footQScratch);
+        tmpV1.set(
+          cachedBoxingRightForefoot.x - footOffScratch.x * T,
+          0.002001 - H * rLow,
+          cachedBoxingRightForefoot.z - footOffScratch.z * T
+        );
+        ikTipQ.copy(footQPelvInv).multiply(footQScratch);
+        ikPole.set(-0.18, 0, 1).applyQuaternion(footQPelvInv).normalize();
+        solveContact(rightLeg.hipPivot, rightLeg.kneePivot, rightLeg.anklePivot, tmpV1, ZERO_VEC, ikTipQ, ikPole, false);
+
+        // Final micro floor clamp (if any extreme profile toe dips by sub-mm)
+        root.updateMatrixWorld(true);
+        rootInv.copy(root.matrixWorld).invert();
+        const lMinB = minFootY(leftLeg, rootInv, leftSoleWorld);
+        const rMinB = minFootY(rightLeg, rootInv, rightSoleWorld);
+        const liftB = Math.max(0, 0.002001 - Math.min(lMinB, rMinB));
+        if (liftB > 0) {
+          bodyScaleGroup.position.y += liftB;
+          leftSoleWorld.y += liftB;
+          rightSoleWorld.y += liftB;
+        }
+        root.updateMatrixWorld(true);
+        rootInv.copy(root.matrixWorld).invert();
+
+        // Cheek-hugging high-guard IK for Left & Right gloves (tucks non-punching glove cleanly beside jaw!)
+        for (const s of [-1, 1]) {
+          const wGuard = s === 1 ? bTrack.leftGuardW : bTrack.rightGuardW;
+          if (wGuard < 1e-3) continue;
+          const arm = s === 1 ? leftArm : rightArm;
+          const thetaCheek = s === 1 ? 0.68 : Math.PI - 0.68;
+          sampleHumanHeadSurface(0.35, thetaCheek, 0, cheekLocal);
+          cheekNormLocal.set(cheekLocal.x, cheekLocal.y - 0.205, cheekLocal.z).normalize();
+          // Transform cheek point & outward normal into root space + offset by glove radius (0.072) + 0.015m clearance!
+          cheekTargetRoot.copy(cheekLocal).applyMatrix4(headMesh.matrixWorld).applyMatrix4(rootInv);
+          ikParentToRoot.multiplyMatrices(rootInv, headMesh.matrixWorld);
+          ikLin.setFromMatrix4(ikParentToRoot);
+          tmpV2.copy(cheekNormLocal).applyMatrix3(ikLin).normalize();
+          cheekTargetRoot.addScaledVector(tmpV2, 0.087 * T);
+          cheekTargetRoot.z += 0.018 * T;
+
+          fkUpperQ.copy(arm.shoulderPivot.quaternion);
+          fkLowerQ.copy(arm.elbowPivot.quaternion);
+          fkTwistQ.copy(arm.forearmTwistPivot.quaternion);
+          fkTipQ.copy(arm.handAnchor.quaternion);
+
+          // Keep glove palm facing inward toward jaw
+          ikGripH.set(0, 1, 0);
+          ikGripN.set(-s * 0.78, 0.12, -0.60).normalize();
+          computeGripTipQ(arm.shoulderPivot.parent!, ikGripH, ikGripN, s, ikTipQ);
+          ikPole.set(s * 0.35, -0.82, 0.45).normalize();
+          solveContact(
+            arm.shoulderPivot,
+            arm.elbowPivot,
+            arm.handAnchor,
+            cheekTargetRoot,
+            GLOVE_SOCKET,
+            ikTipQ,
+            ikPole,
+            true,
             arm.forearmTwistPivot
           );
-          applyHandGrip(arm, 1.0);
+
+          arm.shoulderPivot.quaternion.slerp(fkUpperQ, 1 - wGuard);
+          arm.elbowPivot.quaternion.slerp(fkLowerQ, 1 - wGuard);
+          arm.forearmTwistPivot.quaternion.slerp(fkTwistQ, 1 - wGuard);
+          arm.handAnchor.quaternion.slerp(fkTipQ, 1 - wGuard);
         }
-      } else if (metrics.sportId === 'golf') {
-        // Lock golf club in lead left hand & solve trail right arm cleanly onto lower club grip!
-        syncGolfClubAndTrailHand(H, derived.ageKyphosisRad);
       }
     } else if (isSwimSport) {
+      if (metrics.sportId === 'swimming') {
+        // Codex cyclic 3D wrist + elbow-pole IK: deep high-elbow underwater pull + true over-water elbow/wrist clearance!
+        root.updateMatrixWorld(true);
+        rootInv.copy(root.matrixWorld).invert();
+        for (const s of [-1, 1]) {
+          const arm = s === 1 ? leftArm : rightArm;
+          const uSide = s === 1 ? p : (p + 0.5) % 1;
+          const cTrack = sampleCrawlIkTrack(uSide);
+
+          // Preserve analytical hand orientation in shoulderPivot.parent space as natural wrist seed
+          const shParent = arm.shoulderPivot.parent!;
+          shParent.updateWorldMatrix(true, false);
+          ikInv.copy(shParent.matrixWorld).invert();
+          supportMat.multiplyMatrices(ikInv, arm.handAnchor.matrixWorld);
+          crawlTipQ.setFromRotationMatrix(supportMat);
+
+          arm.shoulderPivot.getWorldPosition(crawlShW);
+          crawlShW.applyMatrix4(rootInv);
+          crawlWTarget.set(
+            crawlShW.x + s * T * cTrack.wristDx,
+            0.86 + H * (cTrack.wristY - 0.86),
+            crawlShW.z + T * cTrack.wristDz
+          );
+          crawlETarget.set(
+            crawlShW.x + s * T * cTrack.elbowDx,
+            0.86 + H * (cTrack.elbowY - 0.86),
+            crawlShW.z + T * cTrack.elbowDz
+          );
+          // Convert elbow landmark into shoulder-parent pole vector
+          crawlPoleP
+            .copy(crawlETarget)
+            .applyMatrix4(root.matrixWorld)
+            .applyMatrix4(ikInv)
+            .sub(arm.shoulderPivot.position);
+          if (crawlPoleP.lengthSq() < 1e-6) crawlPoleP.set(s, 0, -1);
+          crawlPoleP.normalize();
+
+          solveContact(
+            arm.shoulderPivot,
+            arm.elbowPivot,
+            arm.handAnchor,
+            crawlWTarget,
+            ZERO_VEC,
+            crawlTipQ,
+            crawlPoleP,
+            true,
+            arm.forearmTwistPivot
+          );
+        }
+      }
+
       root.updateMatrixWorld(true);
       rootInv.copy(root.matrixWorld).invert();
-      const lMin = minFootY(leftLeg.foot, rootInv, leftSoleWorld);
-      const rMin = minFootY(rightLeg.foot, rootInv, rightSoleWorld);
+      const lMin = minFootY(leftLeg, rootInv, leftSoleWorld);
+      const rMin = minFootY(rightLeg, rootInv, rightSoleWorld);
       const minY = Math.min(lMin, rMin);
       if (minY < 0.002001) {
         bodyScaleGroup.position.y += 0.002001 - minY;
@@ -3822,89 +4634,206 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
 
     switch (metrics.sportId) {
       case 'football': {
-        const fly = Math.max(0, p - 0.50) / 0.50;
-        soccerBall.position.set(
-          -0.14 - fly * 0.16,
-          0.114 + Math.sin(fly * Math.PI) * 0.36,
-          0.62 + fly * 1.05
-        );
-        soccerBall.rotation.x = fly * 6.5;
+        // Stationary ball at exact .480 dorsal-instep contact B; launches ballistically after .480 with clean fade/reset!
+        const hz = SPORT_CONFIGS.football.naturalHz;
+        if (p < 0.48) {
+          soccerBall.position.copy(cachedFootballBall);
+          soccerBall.rotation.set(0, 0, 0);
+          soccerBallMat.opacity = 1;
+        } else if (p < 0.88) {
+          const tau = (p - 0.48) / hz;
+          const by = Math.max(0.112, cachedFootballBall.y + 3.2 * tau - 4.905 * tau * tau);
+          soccerBall.position.set(
+            cachedFootballBall.x - 0.35 * tau,
+            by,
+            cachedFootballBall.z + 9.2 * tau
+          );
+          soccerBall.rotation.set(tau * 14, 0, 0);
+          soccerBallMat.opacity = p < 0.78 ? 1 : 1 - smooth5((p - 0.78) / 0.10);
+        } else {
+          soccerBall.position.copy(cachedFootballBall);
+          soccerBall.rotation.set(0, 0, 0);
+          soccerBallMat.opacity = smooth5((p - 0.90) / 0.08);
+        }
         break;
       }
       case 'basketball': {
-        rightArm.handAnchor.getWorldPosition(rightHandWorld);
-        root.worldToLocal(rightHandWorld);
+        // Exact right-hand surface tangent through .480 release -> ballistic shot with -X backspin -> smooth fade/reset!
+        const hz = SPORT_CONFIGS.basketball.naturalHz;
+        rootInv.copy(root.matrixWorld).invert();
         if (p < 0.48) {
-          leftArm.handAnchor.getWorldPosition(leftHandWorld);
-          root.worldToLocal(leftHandWorld);
-          basketBall.position.lerpVectors(leftHandWorld, rightHandWorld, 0.5);
-          basketBall.position.y += 0.06;
-          basketBall.position.z += 0.08;
-        } else {
-          const arc = (p - 0.48) / 0.52;
+          findHandSupportPoint(rightHandSurfaceMeshes, BBALL_DIR, rootInv, tmpV1);
+          basketBall.position.copy(tmpV1).addScaledVector(BBALL_DIR, 0.122);
+          basketBall.rotation.set(0, 0, 0);
+          basketBallMat.opacity = p < 0.05 ? smooth5(p / 0.05) : 1;
+        } else if (p < 0.92) {
+          const tau = (p - 0.48) / hz;
           basketBall.position.set(
-            rightHandWorld.x,
-            rightHandWorld.y + 0.09 + Math.sin(arc * Math.PI) * 0.34,
-            rightHandWorld.z + 0.14 + arc * 0.88
+            cachedBasketballRelease.x,
+            Math.max(0.122, cachedBasketballRelease.y + 4.7 * tau - 4.905 * tau * tau),
+            cachedBasketballRelease.z + 4.0 * tau
           );
+          basketBall.rotation.set(-tau * 12, 0, 0); // authentic shooter's backspin about -X!
+          basketBallMat.opacity = p < 0.80 ? 1 : 1 - smooth5((p - 0.80) / 0.12);
+        } else {
+          findHandSupportPoint(rightHandSurfaceMeshes, BBALL_DIR, rootInv, tmpV1);
+          basketBall.position.copy(tmpV1).addScaledVector(BBALL_DIR, 0.122);
+          basketBall.rotation.set(0, 0, 0);
+          basketBallMat.opacity = smooth5((p - 0.92) / 0.07);
         }
-        basketBall.rotation.x = p * 5;
         break;
       }
       case 'tennis': {
-        // Rigid orthonormal world-frame adult racket + continuous bounce through exact .54 string sweet-spot!
+        // Rigid adult racket + authentic .33 court bounce rising ballistically into exact .54 string sweet-spot!
         syncRigidHandProp(racketGroup, racketSocket, rightArm.handAnchor, 0.160);
-        const u = (p - 0.54 + 1) % 1;
-        const sB = Math.sin(Math.PI * u);
-        tennisBall.position.copy(cachedTennisImpact);
-        tennisBall.position.x += 0.12 * Math.sin(Math.PI * 2 * u);
-        tennisBall.position.y += 0.35 * sB;
-        tennisBall.position.z += 2.40 * sB;
+        const hz = SPORT_CONFIGS.tennis.naturalHz;
+        const bounceX = cachedTennisImpact.x - 0.12;
+        const bounceY = 0.036;
+        const bounceZ = cachedTennisImpact.z + 1.55;
+        if (p < 0.33) {
+          // Incoming descent to court bounce at .33
+          const dtPre = (0.33 - p) / hz;
+          const uFade = smooth5((p - 0.06) / 0.10);
+          tennisBall.position.set(
+            bounceX - 0.08 * dtPre,
+            Math.max(0.036, bounceY + 2.8 * dtPre + 4.905 * dtPre * dtPre * 0.25),
+            bounceZ + 4.2 * dtPre
+          );
+          tennisBallMat.opacity = p < 0.06 ? 0 : uFade;
+        } else if (p <= 0.54) {
+          // True ballistic rise from court bounce (.33) straight into exact .54 string-bed contact!
+          const dtBC = (0.54 - 0.33) / hz;
+          const u = (p - 0.33) / (0.54 - 0.33);
+          tennisBall.position.set(
+            bounceX + (cachedTennisImpact.x - bounceX) * u,
+            (1 - u) * bounceY + u * cachedTennisImpact.y + 0.5 * 9.81 * dtBC * dtBC * u * (1 - u),
+            bounceZ + (cachedTennisImpact.z - bounceZ) * u
+          );
+          tennisBall.rotation.x = u * 8;
+          tennisBallMat.opacity = 1;
+        } else {
+          // High-speed topspin forehand launch downrange (+Z) with smooth fade before next rally ball!
+          const tau = (p - 0.54) / hz;
+          tennisBall.position.set(
+            cachedTennisImpact.x + 0.8 * tau,
+            Math.max(0.036, cachedTennisImpact.y + 2.2 * tau - 4.905 * tau * tau),
+            cachedTennisImpact.z + 11.5 * tau
+          );
+          tennisBall.rotation.x = tau * 32; // heavy topspin about +X for travel toward +Z!
+          tennisBallMat.opacity = p < 0.76 ? 1 : 1 - smooth5((p - 0.76) / 0.14);
+        }
         break;
       }
       case 'padel': {
-        // Rigid 38mm perforated carbon padel paddle + crisp court rally bounce through exact .54 sweet-spot!
-        syncRigidHandProp(padelGroup, padelSocket, rightArm.handAnchor, 0.125);
-        const u = (p - 0.54 + 1) % 1;
-        const sB = Math.sin(Math.PI * u);
-        padelBall.position.copy(cachedPadelImpact);
-        padelBall.position.x += 0.08 * Math.sin(Math.PI * 2 * u);
-        padelBall.position.y += 0.24 * sB;
-        padelBall.position.z += 1.65 * sB;
+        // Controlled-face 38mm carbon paddle + AUTHENTIC 3-EVENT BACK-GLASS RALLY (floor .22 -> glass .35 -> contact .54)!
+        syncPadelRacket(p);
+        const hz = SPORT_CONFIGS.padel.naturalHz;
+        const wallZ = -0.879; // front of glass (-0.913) + ball radius (0.034)
+        const wallX = Math.max(-0.82, Math.min(0.82, cachedPadelImpact.x - 0.08));
+        const dtGlassToHit = (0.54 - 0.35) / hz;
+        const dtFloorToHit = (0.54 - 0.22) / hz;
+        const vzAfter = (cachedPadelImpact.z - wallZ) / dtGlassToHit;
+        const vzBefore = -vzAfter / 0.82; // normal glass restitution ~0.82!
+        const dtFloorToGlass = (0.35 - 0.22) / hz;
+        const floorZ = wallZ - vzBefore * dtFloorToGlass;
+        const floorX = wallX - 0.06;
+        const floorY = 0.034;
+
+        if (p < 0.22) {
+          // Incoming lob dropping onto court floor bounce at .22
+          const dtPre = (0.22 - p) / hz;
+          padelBall.position.set(
+            floorX + 0.04 * dtPre,
+            Math.max(0.034, floorY + 2.4 * dtPre + 2.2 * dtPre * dtPre),
+            floorZ - vzBefore * dtPre * 0.65
+          );
+          padelBallMat.opacity = p < 0.05 ? 0 : smooth5((p - 0.05) / 0.08);
+        } else if (p <= 0.54) {
+          // Continuous gravity arc across floor (.22) -> BACK GLASS REBOUND (.35) -> exact paddle contact (.54)!
+          const uAll = (p - 0.22) / (0.54 - 0.22);
+          const yBall =
+            (1 - uAll) * floorY +
+            uAll * cachedPadelImpact.y +
+            0.5 * 9.81 * dtFloorToHit * dtFloorToHit * uAll * (1 - uAll);
+          if (p <= 0.35) {
+            const uFG = (p - 0.22) / (0.35 - 0.22);
+            padelBall.position.set(
+              floorX + (wallX - floorX) * uFG,
+              yBall,
+              floorZ + (wallZ - floorZ) * uFG
+            );
+          } else {
+            const uGC = (p - 0.35) / (0.54 - 0.35);
+            padelBall.position.set(
+              wallX + (cachedPadelImpact.x - wallX) * uGC,
+              yBall,
+              wallZ + (cachedPadelImpact.z - wallZ) * uGC
+            );
+          }
+          padelBall.rotation.x = uAll * 10;
+          padelBallMat.opacity = 1;
+        } else {
+          // Crisp flat/slice return forward out of the court with smooth fade!
+          const tau = (p - 0.54) / hz;
+          padelBall.position.set(
+            cachedPadelImpact.x + 0.45 * tau,
+            Math.max(0.034, cachedPadelImpact.y + 1.4 * tau - 4.905 * tau * tau),
+            cachedPadelImpact.z + 10.5 * tau
+          );
+          padelBall.rotation.x = -tau * 16;
+          padelBallMat.opacity = p < 0.78 ? 1 : 1 - smooth5((p - 0.78) / 0.14);
+        }
         break;
       }
       case 'golf': {
-        // Wooden tee + green tee-box pad fixed under exact .54 driver face impact point; ball launches downrange (+X)!
-        const teeH = Math.max(0.024, cachedGolfTeePos.y - 0.022);
+        // Exact un-clamped driver-face tee contact (+12.5 deg loft); launches downrange (+X) & resets cleanly before address!
+        const hz = SPORT_CONFIGS.golf.naturalHz;
+        const teeH = Math.max(0.018, cachedGolfTeePos.y - 0.022);
         golfTee.scale.set(1, teeH / 0.052, 1);
         golfTee.position.set(cachedGolfTeePos.x, teeH * 0.5, cachedGolfTeePos.z);
         golfTurfPad.position.set(cachedGolfTeePos.x, 0.0035, cachedGolfTeePos.z);
 
-        if (p < 0.54 || p > 0.94) {
+        if (p < 0.54) {
           golfBall.position.copy(cachedGolfTeePos);
-        } else {
-          const fly = (p - 0.54) / 0.40;
+          golfBallMat.opacity = 1;
+        } else if (p < 0.88) {
+          const tau = (p - 0.54) / hz;
+          const speed = 13.5;
           golfBall.position.set(
-            cachedGolfTeePos.x + fly * 2.45,
-            cachedGolfTeePos.y + Math.sin(Math.min(1, fly) * Math.PI * 0.72) * 1.15,
-            cachedGolfTeePos.z + fly * 0.08
+            cachedGolfTeePos.x + cachedGolfLaunchDir.x * speed * tau,
+            Math.max(0.024, cachedGolfTeePos.y + cachedGolfLaunchDir.y * speed * tau - 4.905 * tau * tau * 0.35),
+            cachedGolfTeePos.z + cachedGolfLaunchDir.z * speed * tau
           );
+          golfBallMat.opacity = p < 0.76 ? 1 : 1 - smooth5((p - 0.76) / 0.12);
+        } else {
+          golfBall.position.copy(cachedGolfTeePos);
+          golfBallMat.opacity = smooth5((p - 0.89) / 0.08);
         }
         break;
       }
       case 'volleyball': {
-        rightArm.handAnchor.getWorldPosition(rightHandWorld);
-        root.worldToLocal(rightHandWorld);
-        const dtSpike = Math.sin((p - 0.54) * Math.PI);
-        const away = Math.abs(dtSpike);
-        volleyball.position.set(
-          rightHandWorld.x,
-          Math.max(
-            0.22,
-            rightHandWorld.y + 0.06 + (dtSpike < 0 ? away * 0.22 : -away * 0.55)
-          ),
-          rightHandWorld.z + 0.11 + (dtSpike >= 0 ? away * 0.92 : away * 0.28)
-        );
+        // Independent ballistic descending set arriving into exact .54 open-palm contact (0mm penetration) -> explosive spike!
+        const hz = SPORT_CONFIGS.volleyball.naturalHz;
+        if (p <= 0.54) {
+          const dtBefore = (0.54 - p) / hz;
+          // Reverse ballistic trace of incoming set Vin = (0, -1.8, -0.5) meeting cachedVolleyballContact at .54!
+          volleyball.position.set(
+            cachedVolleyballContact.x,
+            Math.max(0.105, cachedVolleyballContact.y + 1.8 * dtBefore - 4.905 * dtBefore * dtBefore),
+            cachedVolleyballContact.z + 0.5 * dtBefore
+          );
+          volleyball.rotation.set(-dtBefore * 4, 0, 0);
+          volleyballMat.opacity = p < 0.14 ? 0 : smooth5((p - 0.14) / 0.12);
+        } else {
+          const tau = (p - 0.54) / hz;
+          volleyball.position.set(
+            cachedVolleyballContact.x + 0.4 * tau,
+            Math.max(0.105, cachedVolleyballContact.y - 4.0 * tau - 4.905 * tau * tau),
+            cachedVolleyballContact.z + 11.0 * tau
+          );
+          volleyball.rotation.set(tau * 22, 0, 0);
+          volleyballMat.opacity = p < 0.76 ? 1 : 1 - smooth5((p - 0.76) / 0.14);
+        }
         break;
       }
       default:

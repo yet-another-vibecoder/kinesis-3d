@@ -179,10 +179,10 @@ describe('sports biomechanics (13 sports, poses, asymmetry, curves)', () => {
     for (const sport of SPORT_IDS) {
       let prevKnee = evaluateSportFrame(sport, 0, 85, athlete).kneeTransfer.flexionDeg;
       let prevSh = evaluateSportFrame(sport, 0, 85, athlete).shoulderTransfer.elevationDeg;
-      for (let step = 1; step <= 40; step += 1) {
-        const fr = evaluateSportFrame(sport, step / 40, 85, athlete);
-        assert.ok(Math.abs(fr.kneeTransfer.flexionDeg - prevKnee) < 28, `${sport} knee jump`);
-        assert.ok(Math.abs(fr.shoulderTransfer.elevationDeg - prevSh) < 35, `${sport} shoulder jump`);
+      for (let step = 1; step <= 100; step += 1) {
+        const fr = evaluateSportFrame(sport, step / 100, 85, athlete);
+        assert.ok(Math.abs(fr.kneeTransfer.flexionDeg - prevKnee) < 15, `${sport} knee jump`);
+        assert.ok(Math.abs(fr.shoulderTransfer.elevationDeg - prevSh) < 25, `${sport} shoulder jump`);
         prevKnee = fr.kneeTransfer.flexionDeg;
         prevSh = fr.shoulderTransfer.elevationDeg;
       }
