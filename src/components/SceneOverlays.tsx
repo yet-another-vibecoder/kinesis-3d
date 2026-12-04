@@ -1,0 +1,164 @@
+import { Boxes, Eye, Layers, PanelRight, RotateCcw } from 'lucide-react';
+import {
+  LOAD_COLOR_HIGH,
+  LOAD_COLOR_LOW,
+  LOAD_COLOR_MODERATE,
+  LOAD_SYMBOL_HIGH,
+  LOAD_SYMBOL_LOW,
+  LOAD_SYMBOL_MODERATE,
+} from '../biomechanics/loadScale.ts';
+import type { Lang, ViewMode } from '../biomechanics/types.ts';
+import type { TranslationPack } from '../i18n/translations.ts';
+
+interface SceneOverlaysProps {
+  t: TranslationPack;
+  lang: Lang;
+  mode: ViewMode;
+  xray: boolean;
+  exploded: boolean;
+  isolateDeep: boolean;
+  showLiveJoints: boolean;
+  onLangChange: (lang: Lang) => void;
+  onResetCamera: () => void;
+  onToggleXray: () => void;
+  onToggleExploded: () => void;
+  onToggleIsolateDeep: () => void;
+  onToggleLiveJoints: () => void;
+}
+
+export function LoadLegend({ t }: { t: TranslationPack }) {
+  return (
+    <div className="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 py-1 rounded-full bg-[#0d131f]/88 backdrop-blur-md border border-slate-800/80 text-[10px] md:text-[11px] text-slate-300 shadow">
+      <span className="text-slate-400 font-medium">{t.legend.title}</span>
+      <span className="inline-flex items-center gap-1">
+        <span style={{ color: LOAD_COLOR_LOW }}>{LOAD_SYMBOL_LOW}</span>
+        <span>{t.legend.low}</span>
+      </span>
+      <span className="text-slate-600">·</span>
+      <span className="inline-flex items-center gap-1">
+        <span style={{ color: LOAD_COLOR_MODERATE }}>{LOAD_SYMBOL_MODERATE}</span>
+        <span>{t.legend.moderate}</span>
+      </span>
+      <span className="text-slate-600">·</span>
+      <span className="inline-flex items-center gap-1">
+        <span style={{ color: LOAD_COLOR_HIGH }}>{LOAD_SYMBOL_HIGH}</span>
+        <span>{t.legend.high}</span>
+      </span>
+    </div>
+  );
+}
+
+export function SceneOverlays({
+  t,
+  lang,
+  mode,
+  xray,
+  exploded,
+  isolateDeep,
+  showLiveJoints,
+  onLangChange,
+  onResetCamera,
+  onToggleXray,
+  onToggleExploded,
+  onToggleIsolateDeep,
+  onToggleLiveJoints,
+}: SceneOverlaysProps) {
+  return (
+    <div className="pointer-events-auto shrink-0 flex flex-col items-end gap-1.5">
+      <div className="flex items-center gap-1 sm:gap-1.5">
+        {mode === 'whole-body' && (
+          <button
+            type="button"
+            onClick={onToggleLiveJoints}
+            title={t.overlays.liveJoints}
+            className={`inline-flex items-center gap-1 px-1.5 sm:px-2 py-1 rounded-lg text-[10px] sm:text-[11px] font-medium border backdrop-blur-md shadow-lg transition-colors cursor-pointer ${
+              showLiveJoints
+                ? 'bg-cyan-500/25 text-cyan-200 border-cyan-400/60'
+                : 'bg-[#0d131f]/90 text-slate-300 border-slate-800 hover:border-slate-700'
+            }`}
+          >
+            <PanelRight className="w-3 h-3 shrink-0" />
+            <span className="hidden sm:inline">{t.overlays.liveJoints}</span>
+          </button>
+        )}
+
+        <div className="flex items-center bg-[#0d131f]/90 backdrop-blur-md p-0.5 rounded-lg border border-slate-800 shadow-lg">
+          <button
+            type="button"
+            onClick={() => onLangChange('ru')}
+            className={`px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-md text-[10px] sm:text-[11px] font-semibold transition-colors cursor-pointer ${
+              lang === 'ru'
+                ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-400/40'
+                : 'text-slate-400 hover:text-slate-200 border border-transparent'
+            }`}
+          >
+            RU
+          </button>
+          <button
+            type="button"
+            onClick={() => onLangChange('en')}
+            className={`px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-md text-[10px] sm:text-[11px] font-semibold transition-colors cursor-pointer ${
+              lang === 'en'
+                ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-400/40'
+                : 'text-slate-400 hover:text-slate-200 border border-transparent'
+            }`}
+          >
+            EN
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onClick={onResetCamera}
+          title={t.overlays.resetCamera}
+          className="p-1 sm:p-1.5 rounded-lg bg-[#0d131f]/90 backdrop-blur-md border border-slate-800 text-slate-300 hover:text-cyan-300 hover:border-cyan-400/40 shadow-lg transition-colors cursor-pointer"
+        >
+          <RotateCcw className="w-3.5 h-3.5" />
+        </button>
+      </div>
+
+      {(mode === 'knee' || mode === 'shoulder') && (
+        <div className="flex items-center gap-1 sm:gap-1.5">
+          {mode === 'shoulder' && (
+            <button
+              type="button"
+              onClick={onToggleIsolateDeep}
+              className={`inline-flex items-center gap-1 px-1.5 sm:px-2 py-1 rounded-lg text-[10px] sm:text-[11px] font-medium border backdrop-blur-md shadow-lg transition-colors cursor-pointer ${
+                isolateDeep
+                  ? 'bg-cyan-500/25 text-cyan-200 border-cyan-400/60'
+                  : 'bg-[#0d131f]/90 text-slate-300 border-slate-800 hover:border-slate-700'
+              }`}
+            >
+              <Layers className="w-3 h-3" />
+              <span className="hidden sm:inline">{t.overlays.deepLayer}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onToggleXray}
+            className={`inline-flex items-center gap-1 px-1.5 sm:px-2 py-1 rounded-lg text-[10px] sm:text-[11px] font-medium border backdrop-blur-md shadow-lg transition-colors cursor-pointer ${
+              xray
+                ? 'bg-cyan-500/25 text-cyan-200 border-cyan-400/60'
+                : 'bg-[#0d131f]/90 text-slate-300 border-slate-800 hover:border-slate-700'
+            }`}
+          >
+            <Eye className="w-3 h-3" />
+            <span>{t.overlays.xray}</span>
+          </button>
+          <button
+            type="button"
+            onClick={onToggleExploded}
+            className={`inline-flex items-center gap-1 px-1.5 sm:px-2 py-1 rounded-lg text-[10px] sm:text-[11px] font-medium border backdrop-blur-md shadow-lg transition-colors cursor-pointer ${
+              exploded
+                ? 'bg-cyan-500/25 text-cyan-200 border-cyan-400/60'
+                : 'bg-[#0d131f]/90 text-slate-300 border-slate-800 hover:border-slate-700'
+            }`}
+          >
+            <Boxes className="w-3 h-3" />
+            <span>{t.overlays.exploded}</span>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

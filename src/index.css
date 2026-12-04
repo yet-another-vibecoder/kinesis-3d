@@ -1,0 +1,67 @@
+@import "tailwindcss";
+
+@layer base {
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    background-color: #070b13;
+    color: #e2e8f0;
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-feature-settings: "tnum" 1, "cv05" 1;
+  }
+}
+
+/* Clinical range input styling */
+input[type="range"].clinical-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 5px;
+  border-radius: 9999px;
+  background: rgba(51, 65, 85, 0.85);
+  outline: none;
+}
+
+input[type="range"].clinical-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: #22d3ee;
+  border: 2px solid #0b0f17;
+  box-shadow: 0 0 8px rgba(34, 211, 238, 0.6);
+  cursor: pointer;
+}
+
+input[type="range"].clinical-range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: #22d3ee;
+  border: 2px solid #0b0f17;
+  box-shadow: 0 0 8px rgba(34, 211, 238, 0.6);
+  cursor: pointer;
+}
+
+/* Subtle dark scrollbars */
+.clinical-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.clinical-scroll::-webkit-scrollbar-track {
+  background: rgba(13, 19, 31, 0.6);
+}
+
+.clinical-scroll::-webkit-scrollbar-thumb {
+  background: rgba(71, 85, 105, 0.7);
+  border-radius: 9999px;
+}
+
+.clinical-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(34, 211, 238, 0.6);
+}
