@@ -172,8 +172,18 @@ describe('sports biomechanics (13 sports, poses, asymmetry, curves)', () => {
     const swimKick = evaluateSportPose('swimming', 0.25);
     assert.ok(swimKick.leftAnkleDorsi < -0.25 && swimKick.rightAnkleDorsi < -0.25);
 
-    const runFlight = evaluateSportPose('running', 0.28);
+    const runFlight = evaluateSportPose('running', 0.35);
     assert.ok(runFlight.airborneHeight > 0.03);
+
+    // Exact biomechanical phase-label alignment across key sport events
+    assert.equal(evaluateSportFrame('football', 0.48, 85, athlete).phaseIndex, 2);
+    assert.equal(evaluateSportFrame('basketball', 0.48, 85, athlete).phaseIndex, 2);
+    assert.equal(evaluateSportFrame('basketball', 0.69, 85, athlete).phaseIndex, 3);
+    assert.equal(evaluateSportFrame('boxing', 0.18, 85, athlete).phaseIndex, 0);
+    assert.equal(evaluateSportFrame('boxing', 0.48, 85, athlete).phaseIndex, 2);
+    assert.equal(evaluateSportFrame('rowing', 0.35, 85, athlete).phaseIndex, 2);
+    assert.equal(evaluateSportFrame('rowing', 0.60, 85, athlete).phaseIndex, 3);
+    assert.equal(evaluateSportFrame('volleyball', 0.54, 85, athlete).phaseIndex, 2);
 
     // Continuous live sport-to-knee & sport-to-shoulder synchronization (zero L/R teleport or staircase!)
     for (const sport of SPORT_IDS) {

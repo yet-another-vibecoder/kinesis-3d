@@ -22,6 +22,7 @@ import type {
   ShoulderStateInput,
   ShoulderStructureId,
   SportFrameMetrics,
+  SportId,
   ViewMode,
 } from '../biomechanics/types.ts';
 import { createKneeRig, type KneeRig } from './kneeModel.ts';
@@ -490,11 +491,26 @@ export class SceneController {
     this.liveShoulderCycle = ((cycle01 % 1) + 1) % 1;
   }
 
-  public applyCameraPreset(mode: ViewMode): void {
+  public applyCameraPreset(mode: ViewMode, sportId?: SportId): void {
     if (mode === 'whole-body') {
-      // Generous default whole-body framing: keeps standing poses AND full Basketball/Volleyball overhead jumps + balls inside viewport!
-      this.camera.position.set(2.48, 1.72, 3.92);
-      this.controls.target.set(0, 1.16, 0);
+      const sid = sportId ?? this.latestState?.sportMetrics.sportId;
+      // Sport-aware optimal studio framing: full jump arcs + balls inside viewport, closer pool view for swimming!
+      if (sid === 'volleyball') {
+        this.camera.position.set(3.05, 2.02, 5.05);
+        this.controls.target.set(0, 1.34, 0);
+      } else if (sid === 'basketball') {
+        this.camera.position.set(2.82, 1.90, 4.65);
+        this.controls.target.set(0, 1.24, 0);
+      } else if (sid === 'golf') {
+        this.camera.position.set(2.68, 1.78, 4.38);
+        this.controls.target.set(0.04, 1.12, 0.22);
+      } else if (sid === 'swimming' || sid === 'breaststroke') {
+        this.camera.position.set(2.18, 1.82, 3.22);
+        this.controls.target.set(0, 0.88, 0);
+      } else {
+        this.camera.position.set(2.48, 1.72, 3.92);
+        this.controls.target.set(0, 1.14, 0);
+      }
       this.controls.minDistance = 0.65;
       this.controls.maxDistance = 7.6;
       this.kneePipOrbit = { ...DEFAULT_KNEE_PIP_ORBIT };
@@ -600,12 +616,17 @@ export class SceneController {
     const withLiveInsets =
       state.mode === 'whole-body' && state.showLiveJoints && !this.demoModeActive;
 
+    const sportChanged =
+      !prevState || prevState.sportMetrics.sportId !== state.sportMetrics.sportId;
+
     if (modeChanged || liveInsetsChanged || !prevState) {
       this.syncSceneGraphAttachments(state.mode, withLiveInsets);
     }
-    if (modeChanged) {
-      this.explodedCurrent = this.explodedTarget;
-      this.applyCameraPreset(state.mode);
+    if (modeChanged || (state.mode === 'whole-body' && sportChanged && !this.demoModeActive)) {
+      if (modeChanged) {
+        this.explodedCurrent = this.explodedTarget;
+      }
+      this.applyCameraPreset(state.mode, state.sportMetrics.sportId);
     }
     if (modeChanged || panelChanged || liveInsetsChanged) {
       this.refreshInsetRects();

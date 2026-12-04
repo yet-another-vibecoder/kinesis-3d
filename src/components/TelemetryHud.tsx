@@ -126,7 +126,13 @@ export function TelemetryHud({
 
             <div className="bg-[#0b0f17]/80 rounded-lg px-2.5 py-1.5 border border-slate-800/70">
               <div className="text-[10px] text-slate-400 uppercase tracking-wider">
-                {t.hud.grf}
+                {sportMetrics.sportId === 'swimming' || sportMetrics.sportId === 'breaststroke'
+                  ? t.controls.waterThrustLabel
+                  : sportMetrics.sportId === 'cycling'
+                    ? t.controls.pedalForceLabel
+                    : sportMetrics.sportId === 'rowing'
+                      ? t.controls.rowingForceLabel
+                      : t.hud.grf}
               </div>
               <div className="text-xs font-semibold text-slate-100 mt-0.5">
                 {sportMetrics.grfN} N{' '}

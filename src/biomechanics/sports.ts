@@ -28,6 +28,8 @@ interface SportBiomechConfig {
   shoulderActivity: ShoulderActivityId;
   /** Natural cycle tempo in cycles per second at 1x speed */
   naturalHz: number;
+  /** Exact biomechanical [t1, t2, t3] phase boundaries for the 4 UI phase labels */
+  phaseBounds: [number, number, number];
   basePowerW: number;
   baseMet: number;
   baseGrfBw: number;
@@ -51,6 +53,7 @@ export const SPORT_CONFIGS: Record<SportId, SportBiomechConfig> = {
     kneeActivity: 'landing',
     shoulderActivity: 'abduction',
     naturalHz: 0.62,
+    phaseBounds: [0.18, 0.42, 0.58],
     basePowerW: 540,
     baseMet: 10.2,
     baseGrfBw: 2.35,
@@ -72,6 +75,7 @@ export const SPORT_CONFIGS: Record<SportId, SportBiomechConfig> = {
     kneeActivity: 'landing',
     shoulderActivity: 'overhead_press',
     naturalHz: 0.50,
+    phaseBounds: [0.27, 0.42, 0.59],
     basePowerW: 690,
     baseMet: 11.4,
     baseGrfBw: 3.15,
@@ -93,6 +97,7 @@ export const SPORT_CONFIGS: Record<SportId, SportBiomechConfig> = {
     kneeActivity: 'run',
     shoulderActivity: 'throwing',
     naturalHz: 0.58,
+    phaseBounds: [0.20, 0.46, 0.64],
     basePowerW: 480,
     baseMet: 8.8,
     baseGrfBw: 2.05,
@@ -114,6 +119,7 @@ export const SPORT_CONFIGS: Record<SportId, SportBiomechConfig> = {
     kneeActivity: 'run',
     shoulderActivity: 'throwing',
     naturalHz: 0.64,
+    phaseBounds: [0.22, 0.46, 0.64],
     basePowerW: 455,
     baseMet: 8.4,
     baseGrfBw: 1.92,
@@ -135,6 +141,7 @@ export const SPORT_CONFIGS: Record<SportId, SportBiomechConfig> = {
     kneeActivity: 'squat',
     shoulderActivity: 'scaption',
     naturalHz: 0.46,
+    phaseBounds: [0.16, 0.42, 0.62],
     basePowerW: 520,
     baseMet: 5.8,
     baseGrfBw: 1.55,
@@ -155,7 +162,8 @@ export const SPORT_CONFIGS: Record<SportId, SportBiomechConfig> = {
     id: 'running',
     kneeActivity: 'run',
     shoulderActivity: 'abduction',
-    naturalHz: 1.65,
+    naturalHz: 1.85,
+    phaseBounds: [0.20, 0.50, 0.70],
     basePowerW: 430,
     baseMet: 11.8,
     baseGrfBw: 2.55,
@@ -177,6 +185,7 @@ export const SPORT_CONFIGS: Record<SportId, SportBiomechConfig> = {
     kneeActivity: 'bike',
     shoulderActivity: 'scaption',
     naturalHz: 1.50,
+    phaseBounds: [0.22, 0.50, 0.75],
     basePowerW: 340,
     baseMet: 9.5,
     baseGrfBw: 1.12,
@@ -198,6 +207,7 @@ export const SPORT_CONFIGS: Record<SportId, SportBiomechConfig> = {
     kneeActivity: 'walk',
     shoulderActivity: 'swimming_catch',
     naturalHz: 0.72,
+    phaseBounds: [0.20, 0.48, 0.70],
     basePowerW: 380,
     baseMet: 10.4,
     baseGrfBw: 0.72,
@@ -219,6 +229,7 @@ export const SPORT_CONFIGS: Record<SportId, SportBiomechConfig> = {
     kneeActivity: 'squat',
     shoulderActivity: 'swimming_catch',
     naturalHz: 0.56,
+    phaseBounds: [0.22, 0.48, 0.75],
     basePowerW: 410,
     baseMet: 10.8,
     baseGrfBw: 0.84,
@@ -240,6 +251,7 @@ export const SPORT_CONFIGS: Record<SportId, SportBiomechConfig> = {
     kneeActivity: 'squat',
     shoulderActivity: 'scaption',
     naturalHz: 0.42,
+    phaseBounds: [0.18, 0.42, 0.64],
     basePowerW: 760,
     baseMet: 8.6,
     baseGrfBw: 2.85,
@@ -261,6 +273,7 @@ export const SPORT_CONFIGS: Record<SportId, SportBiomechConfig> = {
     kneeActivity: 'landing',
     shoulderActivity: 'throwing',
     naturalHz: 0.52,
+    phaseBounds: [0.32, 0.49, 0.66],
     basePowerW: 660,
     baseMet: 9.8,
     baseGrfBw: 3.30,
@@ -282,6 +295,7 @@ export const SPORT_CONFIGS: Record<SportId, SportBiomechConfig> = {
     kneeActivity: 'rowing',
     shoulderActivity: 'external_rotation',
     naturalHz: 0.50,
+    phaseBounds: [0.10, 0.24, 0.42],
     basePowerW: 460,
     baseMet: 11.2,
     baseGrfBw: 1.65,
@@ -303,6 +317,7 @@ export const SPORT_CONFIGS: Record<SportId, SportBiomechConfig> = {
     kneeActivity: 'run',
     shoulderActivity: 'scaption',
     naturalHz: 0.85,
+    phaseBounds: [0.26, 0.38, 0.58],
     basePowerW: 510,
     baseMet: 11.0,
     baseGrfBw: 1.75,
@@ -531,10 +546,11 @@ const BASKETBALL_ARM_TRACK = poseTrack(
   [
     [0.000, 0, 0, -48, -12, 21, 89, -18, -38, 75],
     [0.200, -2, 0, -53, -9, 22, 98, -29, -48, 86],
-    [0.320, -4, 0, -65, -9, 19, 100, -36, -65, 86],
-    [0.370, -4, 0, -81, -7, 15, 94, -37, -83, 76],
-    [0.430, -4, 0, -117, -6, 9, 85, -38, -99, 62],
-    [0.470, -4, 0, -123, -5, 5, 58, -32, -101, 53],
+    [0.320, -4, 0, -64, -9, 19, 98, -36, -64, 86],
+    [0.370, -4, 0, -76, -7, 15, 94, -37, -76, 80],
+    [0.405, -4, 0, -94, -6, 12, 90, -38, -90, 72],
+    [0.440, -4, 0, -114, -6, 8, 76, -36, -98, 62],
+    [0.470, -4, 0, -123, -5, 5, 56, -32, -101, 54],
     [0.480, -4, 0, -124, -5, 4, 32, -27, -101, 54],
     [0.505, -4, 0, -128, -5, 3, 12, 23, -99, 62],
     [0.590, -2, 0, -134, -6, 4, 16, 38, -80, 70],
@@ -629,19 +645,45 @@ const GOLF_TRAIL_FOOT_YAW_TRACK = scalarTrack([
   [0.76, 53],
   [0.90, 12],
 ]);
+// Double-pendulum golf swing: armPhi drives the hand arc (-108° top -> +106° left-ear finish),
+// while clubPhi adds authentic radial wrist cock (-182° horizontal backswing top) & PGA wrap-around finish (+218° behind left shoulder)!
+const GOLF_ARM_PHI_TRACK = scalarTrack([
+  [0.000, 3],
+  [0.080, -7],
+  [0.250, -96],
+  [0.370, -112],
+  [0.440, -84],
+  [0.524, -26],
+  [0.540, 4],
+  [0.558, 36],
+  [0.640, 88],
+  [0.750, 108],
+  [0.840, 106],
+  [0.950, 7],
+]);
 const GOLF_CLUB_PHI_TRACK = scalarTrack([
   [0.000, 3],
-  [0.080, -8],
-  [0.270, -112],
-  [0.370, -163],
-  [0.440, -115],
+  [0.080, -10],
+  [0.250, -158],
+  [0.370, -188],
+  [0.440, -148],
   [0.524, -42],
   [0.540, 4],
-  [0.558, 53],
-  [0.640, 127],
-  [0.750, 158],
-  [0.840, 156],
-  [0.950, 9],
+  [0.558, 54],
+  [0.640, 146],
+  [0.750, 218],
+  [0.840, 212],
+  [0.950, 10],
+]);
+const GOLF_CLUB_WRAP_YAW_TRACK = scalarTrack([
+  [0.000, 0],
+  [0.250, -10],
+  [0.370, -14],
+  [0.540, 0],
+  [0.640, 10],
+  [0.750, 24],
+  [0.840, 22],
+  [0.950, 0],
 ]);
 
 export function sampleGolfTrack(phase01: number): {
@@ -649,7 +691,9 @@ export function sampleGolfTrack(phase01: number): {
   pelvisX: number;
   trailFootPitchDeg: number;
   trailFootYawDeg: number;
+  armPhiDeg: number;
   clubPhiDeg: number;
+  clubWrapYawDeg: number;
 } {
   const p = wrap01(phase01);
   return {
@@ -657,7 +701,9 @@ export function sampleGolfTrack(phase01: number): {
     pelvisX: GOLF_PELVIS_X_TRACK(p),
     trailFootPitchDeg: GOLF_TRAIL_FOOT_PITCH_TRACK(p),
     trailFootYawDeg: GOLF_TRAIL_FOOT_YAW_TRACK(p),
+    armPhiDeg: GOLF_ARM_PHI_TRACK(p),
     clubPhiDeg: GOLF_CLUB_PHI_TRACK(p),
+    clubWrapYawDeg: GOLF_CLUB_WRAP_YAW_TRACK(p),
   };
 }
 
@@ -781,23 +827,23 @@ export function computeCyclingFittedKneeRad(
 // 8. Swimming (Front Crawl): cyclic 3D wrist & elbow-pole landmark table for true high-elbow pull & over-water clearance!
 const CRAWL_WRIST_DX = scalarTrack([
   [0.00, -0.015], [0.10, 0.015], [0.21, 0.015], [0.32, 0.015], [0.43, 0.040],
-  [0.52, 0.045], [0.64, 0.150], [0.76, 0.180], [0.88, 0.120], [0.95, 0.050],
+  [0.52, 0.045], [0.64, 0.135], [0.76, 0.145], [0.88, 0.105], [0.95, 0.045],
 ]);
 const CRAWL_WRIST_Y = scalarTrack([
   [0.00, 0.820], [0.10, 0.690], [0.21, 0.480], [0.32, 0.480], [0.43, 0.570],
-  [0.52, 0.780], [0.64, 0.920], [0.76, 0.940], [0.88, 0.940], [0.95, 0.890],
+  [0.52, 0.780], [0.64, 0.915], [0.76, 0.932], [0.88, 0.930], [0.95, 0.885],
 ]);
 const CRAWL_WRIST_DZ = scalarTrack([
   [0.00, 0.500], [0.10, 0.460], [0.21, 0.310], [0.32, 0.050], [0.43, -0.290],
-  [0.52, -0.470], [0.64, -0.270], [0.76, 0.040], [0.88, 0.310], [0.95, 0.450],
+  [0.52, -0.470], [0.64, -0.250], [0.76, 0.050], [0.88, 0.300], [0.95, 0.450],
 ]);
 const CRAWL_ELBOW_DX = scalarTrack([
   [0.00, 0.015], [0.10, 0.075], [0.21, 0.160], [0.32, 0.160], [0.43, 0.150],
-  [0.52, 0.120], [0.64, 0.200], [0.76, 0.220], [0.88, 0.190], [0.95, 0.100],
+  [0.52, 0.120], [0.64, 0.195], [0.76, 0.210], [0.88, 0.180], [0.95, 0.095],
 ]);
 const CRAWL_ELBOW_Y = scalarTrack([
   [0.00, 0.840], [0.10, 0.766], [0.21, 0.680], [0.32, 0.610], [0.43, 0.650],
-  [0.52, 0.870], [0.64, 1.080], [0.76, 1.130], [0.88, 1.060], [0.95, 0.960],
+  [0.52, 0.870], [0.64, 1.090], [0.76, 1.155], [0.88, 1.070], [0.95, 0.960],
 ]);
 const CRAWL_ELBOW_DZ = scalarTrack([
   [0.00, 0.270], [0.10, 0.255], [0.21, 0.180], [0.32, 0.025], [0.43, -0.180],
@@ -887,7 +933,7 @@ const VOLLEYBALL_UPPER_TRACK = poseTrack(
     [0.000, 12, 8, 5, -12, 0, 12, 48, -18, 0, 20, 0, 44, 18],
     [0.300, 17, 7, 5, -13, 0, 4, 50, -14, 0, 18, 0, 52, 18],
     [0.390, 4, 2, 0, -12, 0, 1, -101, -19, 8, 49, -6, -106, 22],
-    [0.460, -5, -3, -5, -19, 0, -14, -98, -56, 42, 99, -17, -132, 18],
+    [0.460, -6, -4, -6, -21, 0, -18, -94, -76, 56, 108, -18, -136, 16],
     [0.503, -2, -2, -2, -19, 0, -9, -122, -45, 15, 72, -13, -96, 42],
     [0.540, 0, 2, 3, -14, 0, 1, -145, -16, -2, 18, -2, -54, 65],
     [0.575, 5, 4, 4, -5, 0, 9, -139, -13, 4, 11, 26, -28, 85],
@@ -2080,8 +2126,8 @@ export function evaluateSportPose(
     }
     case 'swimming': {
       // Olympic Front Crawl (Freestyle) with corrected roll sign (lifts recovering shoulder UP out of water!),
-      // C2 sin^2 pull/recovery envelopes, right-side breath synchronized to right recovery, and sleek 6-beat flutter kick!
-      const b = Math.pow(Math.max(0, Math.cos(th - 0.22 * TAU)), 4);
+      // C2 sin^2 pull/recovery envelopes, left-side breath (.72, facing viewer camera cleanly!), and sleek 6-beat flutter kick!
+      const b = Math.pow(Math.max(0, Math.cos(th - 0.72 * TAU)), 4);
       const uL = p;
       const uR = wrap01(p + 0.5);
       const aL = TAU * uL - 0.30 * Math.sin(TAU * uL);
@@ -2096,7 +2142,7 @@ export function evaluateSportPose(
       const bodyRollDeg = -30 * sinTh;
       const spineTwistDeg = -3 * sinTh;
       const thoraxTwistDeg = -4 * sinTh;
-      const headYawDeg = -0.75 * (-37 * sinTh) - 65 * b;
+      const headYawDeg = -0.75 * (-37 * sinTh) + 64 * b;
 
       return {
         ...NEUTRAL_POSE_DEG,
@@ -2197,7 +2243,8 @@ export function evaluateSportFrame(
 
   const th = p * TAU;
   const s1 = Math.sin(th);
-  const phaseIndex = Math.min(3, Math.floor(p * 4));
+  const [b1, b2, b3] = cfg.phaseBounds;
+  const phaseIndex = p < b1 ? 0 : p < b2 ? 1 : p < b3 ? 2 : 3;
 
   let ankleL = 25, ankleR = 25;
   let kneeL = 30, kneeR = 30;

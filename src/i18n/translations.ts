@@ -95,6 +95,9 @@ export interface TranslationPack {
     toShoulder3D: string;
     toWholeBody: string;
     grfLabel: string;
+    waterThrustLabel: string;
+    pedalForceLabel: string;
+    rowingForceLabel: string;
     powerLabel: string;
     energyLabel: string;
     musclesTitle: string;
@@ -283,6 +286,9 @@ const RU: TranslationPack = {
     toShoulder3D: 'Плечо 3D',
     toWholeBody: 'Всё тело 3D',
     grfLabel: 'Реакция опоры',
+    waterThrustLabel: 'Тяга в воде',
+    pedalForceLabel: 'Усилие на педаль',
+    rowingForceLabel: 'Тяга / упор',
     powerLabel: 'Мощность',
     energyLabel: 'Энергозатраты',
     musclesTitle: 'Активность мышц (% МПС)',
@@ -762,6 +768,9 @@ const EN: TranslationPack = {
     toShoulder3D: 'Shoulder 3D',
     toWholeBody: 'Whole-Body 3D',
     grfLabel: 'Ground Reaction',
+    waterThrustLabel: 'Water Thrust',
+    pedalForceLabel: 'Pedal Force',
+    rowingForceLabel: 'Handle & Foot',
     powerLabel: 'Mech. Power',
     energyLabel: 'Energy Cost',
     musclesTitle: 'Muscle Activation (% MVC)',

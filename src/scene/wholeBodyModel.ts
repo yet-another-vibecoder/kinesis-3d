@@ -3510,10 +3510,16 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
     rightArm.shoulderPivot.getWorldPosition(golfShR);
     golfShR.applyMatrix4(rootInv);
 
-    // 2. Tilted 57-deg swing-plane club orientation Q(p)
-    const phiRad = gTrack.clubPhiDeg * D;
-    golfQSpin.setFromAxisAngle(GOLF_AXIS, phiRad);
+    // 2. Double-pendulum tilted 57-deg swing-plane club orientation Q(p) with radial wrist cock & PGA wrap-around finish!
+    const armPhiRad = gTrack.armPhiDeg * D;
+    const clubPhiRad = gTrack.clubPhiDeg * D;
+    const wrapYawRad = gTrack.clubWrapYawDeg * D;
+    golfQSpin.setFromAxisAngle(GOLF_AXIS, clubPhiRad);
     golfQClub.copy(golfQSpin).multiply(GOLF_Q_BASE);
+    if (Math.abs(wrapYawRad) > 1e-4) {
+      footQScratch.setFromAxisAngle(axY, wrapYawRad);
+      golfQClub.premultiply(footQScratch);
+    }
 
     if (fitMode) {
       // Profile-fit driver length k & pelvis drop at .54 impact so head meets realistic tee height!
@@ -3583,16 +3589,28 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
 
     golfMid.addVectors(golfShL, golfShR).sub(golfOR).multiplyScalar(0.5);
     golfRotV0.copy(GOLF_ARM_V).applyAxisAngle(GOLF_AXIS, 4 * D);
-    golfRotV.copy(GOLF_ARM_V).applyAxisAngle(GOLF_AXIS, phiRad);
+    golfRotV.copy(GOLF_ARM_V).applyAxisAngle(GOLF_AXIS, armPhiRad);
     golfP.copy(cachedGolfG0).sub(golfRotV0).add(golfRotV);
-    const halfD = (phiRad - 4 * D) * 0.5;
+    const halfD = (armPhiRad - 4 * D) * 0.5;
     const wArc = Math.sin(halfD) * Math.sin(halfD);
-    golfP.lerp(golfAuthGrip, Math.min(1, 1.3 * wArc));
-    tmpV1.subVectors(golfP, golfShL);
-    const dSL = tmpV1.length();
-    if (dSL > 1e-5) {
-      tmpV1.multiplyScalar(0.527 / dSL).add(golfShL);
-      golfP.lerp(tmpV1, wArc);
+    // Keep wide athletic lead-arm arc on backswing (armPhi < 0); blend softly toward left-ear PGA finish on follow-through!
+    if (armPhiRad < 0) {
+      golfP.lerp(golfAuthGrip, Math.min(0.45, 0.55 * wArc));
+      tmpV1.subVectors(golfP, golfShL);
+      const dSL = tmpV1.length();
+      if (dSL > 1e-5) {
+        tmpV1.multiplyScalar(0.525 / dSL).add(golfShL);
+        golfP.lerp(tmpV1, wArc * 0.85);
+      }
+    } else {
+      // Follow-through finish: hands rise gracefully beside the left shoulder/ear while club shaft wraps behind back!
+      const wFin = Math.min(1, Math.max(0, (armPhiRad - 45 * D) / (65 * D)));
+      tmpV1.set(
+        golfShL.x + 0.05 * T,
+        golfShL.y + 0.14 * H,
+        golfShL.z + 0.18 * T
+      );
+      golfP.lerp(tmpV1, wFin * 0.62);
     }
     const frontDot = tmpV1.subVectors(golfP, golfMid).dot(golfFront);
     if (frontDot < 0.14) {
@@ -4024,9 +4042,9 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
       cachedVolleyballContact.addScaledVector(VBALL_DIR, 0.105);
     } else if (metrics.sportId === 'boxing' && cachedBoxingAnthKey !== anthKey) {
       cachedBoxingAnthKey = anthKey;
-      // Grounded, 100%-reachable orthodox boxing stance forefeet (left lead forward-left, right rear back-right)
-      cachedBoxingLeftForefoot.set(0.115 * T, 0.002001, 0.245 * T);
-      cachedBoxingRightForefoot.set(-0.145 * T, 0.002001, -0.215 * T);
+      // Grounded, shoulder-width orthodox boxing stance forefeet (left lead forward-left, right rear back-right)
+      cachedBoxingLeftForefoot.set(0.165 * T, 0.002001, 0.255 * T);
+      cachedBoxingRightForefoot.set(-0.195 * T, 0.002001, -0.205 * T);
     }
 
     // 1. Reset ground lift & apply base FK pose
@@ -4406,21 +4424,23 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
         root.updateMatrixWorld(true);
         rootInv.copy(root.matrixWorld).invert();
 
-        // Cheek-hugging high-guard IK for Left & Right gloves (tucks non-punching glove cleanly beside jaw!)
+        // Cheek-hugging high-guard IK for Left & Right gloves (clean orthodox spacing, zero forearm overlap!)
         for (const s of [-1, 1]) {
           const wGuard = s === 1 ? bTrack.leftGuardW : bTrack.rightGuardW;
           if (wGuard < 1e-3) continue;
           const arm = s === 1 ? leftArm : rightArm;
-          const thetaCheek = s === 1 ? 0.68 : Math.PI - 0.68;
+          const thetaCheek = s === 1 ? 0.54 : Math.PI - 0.64;
           sampleHumanHeadSurface(0.35, thetaCheek, 0, cheekLocal);
           cheekNormLocal.set(cheekLocal.x, cheekLocal.y - 0.205, cheekLocal.z).normalize();
-          // Transform cheek point & outward normal into root space + offset by glove radius (0.072) + 0.015m clearance!
+          // Transform cheek point & outward normal into root space + offset by glove radius (0.072) + clearance!
           cheekTargetRoot.copy(cheekLocal).applyMatrix4(headMesh.matrixWorld).applyMatrix4(rootInv);
           ikParentToRoot.multiplyMatrices(rootInv, headMesh.matrixWorld);
           ikLin.setFromMatrix4(ikParentToRoot);
           tmpV2.copy(cheekNormLocal).applyMatrix3(ikLin).normalize();
-          cheekTargetRoot.addScaledVector(tmpV2, 0.087 * T);
-          cheekTargetRoot.z += 0.018 * T;
+          cheekTargetRoot.addScaledVector(tmpV2, (s === 1 ? 0.095 : 0.088) * T);
+          // Lead (left) guard sits slightly further forward of cheekbone at neutral guard; tucks tighter on rear cross (.48)!
+          const leadForwardBoost = s === 1 ? (1 - bTrack.rightGuardW) * 0.01 + bTrack.rightGuardW * 0.048 : 0.016;
+          cheekTargetRoot.z += leadForwardBoost * T;
 
           fkUpperQ.copy(arm.shoulderPivot.quaternion);
           fkLowerQ.copy(arm.elbowPivot.quaternion);
@@ -4448,6 +4468,60 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
           arm.elbowPivot.quaternion.slerp(fkLowerQ, 1 - wGuard);
           arm.forearmTwistPivot.quaternion.slerp(fkTwistQ, 1 - wGuard);
           arm.handAnchor.quaternion.slerp(fkTipQ, 1 - wGuard);
+        }
+      } else if (metrics.sportId === 'running') {
+        // Treadmill stance-foot contact solver: support forefoot grips the belt and sweeps cleanly rearward [0..0.20] & [0.50..0.70]!
+        const D = Math.PI / 180;
+        root.updateMatrixWorld(true);
+        footQPelvInv.copy(pelvisPivot.quaternion).invert();
+        for (const s of [-1, 1]) {
+          const leg = s === 1 ? leftLeg : rightLeg;
+          const uSide = s === 1 ? p : (p + 0.5) % 1;
+          // Active stance window [0.00..0.20] with smooth entry/release fade
+          const wRunStance =
+            uSide <= 0.22
+              ? 1 - smooth5((uSide - 0.185) / 0.035)
+              : uSide >= 0.97
+                ? smooth5((uSide - 0.97) / 0.03)
+                : 0;
+          if (wRunStance < 1e-4) continue;
+
+          const stU = uSide >= 0.97 ? 0 : Math.min(1, uSide / 0.20);
+          const zFore = (0.135 - 0.345 * stU) * T; // constant rearward treadmill belt travel
+          // Smooth foot rocker: slight midfoot touchdown (-4°) -> flat midstance (0°) -> toe-off push (+24°)
+          const footPitchDeg = stU < 0.35 ? -4 * (1 - stU / 0.35) : 24 * smooth5((stU - 0.35) / 0.65);
+          footQScratch.setFromAxisAngle(axX, footPitchDeg * D);
+          footOffScratch.copy(FOREFOOT_SOCKET).applyQuaternion(footQScratch);
+          const lowRun = lowestRotatedFootY(leg, footQScratch);
+
+          fkUpperQ.copy(leg.hipPivot.quaternion);
+          fkLowerQ.copy(leg.kneePivot.quaternion);
+          fkTipQ.copy(leg.anklePivot.quaternion);
+
+          tmpV1.set(
+            s * 0.095 * T,
+            0.002001 - H * lowRun,
+            zFore - footOffScratch.z * T
+          );
+          ikTipQ.copy(footQPelvInv).multiply(footQScratch);
+          ikPole.set(s * 0.06, 0, 1).applyQuaternion(footQPelvInv).normalize();
+          solveContact(leg.hipPivot, leg.kneePivot, leg.anklePivot, tmpV1, ZERO_VEC, ikTipQ, ikPole, false);
+
+          leg.hipPivot.quaternion.slerp(fkUpperQ, 1 - wRunStance);
+          leg.kneePivot.quaternion.slerp(fkLowerQ, 1 - wRunStance);
+          leg.anklePivot.quaternion.slerp(fkTipQ, 1 - wRunStance);
+        }
+        // Re-verify all-mesh floor clearance after treadmill stance solve
+        root.updateMatrixWorld(true);
+        rootInv.copy(root.matrixWorld).invert();
+        const lMinR = minFootY(leftLeg, rootInv, leftSoleWorld);
+        const rMinR = minFootY(rightLeg, rootInv, rightSoleWorld);
+        const runMinY = Math.min(lMinR, rMinR);
+        const runLift = Math.max(0, 0.002001 + Math.max(0, pose.airborneHeight) - runMinY);
+        if (runLift > 0) {
+          bodyScaleGroup.position.y += runLift;
+          leftSoleWorld.y += runLift;
+          rightSoleWorld.y += runLift;
         }
       }
     } else if (isSwimSport) {
@@ -4499,6 +4573,10 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
             true,
             arm.forearmTwistPivot
           );
+          // Smooth hydrodynamic hand alignment inline with the solved IK forearm (prevents backward-bent wrist underwater!)
+          const isUnderwaterPull = uSide > 0.04 && uSide < 0.50;
+          arm.forearmTwistPivot.rotation.set(0, isUnderwaterPull ? -s * 0.28 : s * 0.12, 0);
+          arm.handAnchor.rotation.set(isUnderwaterPull ? -0.14 : 0.06, 0, 0, 'XYZ');
         }
       }
 
@@ -4729,7 +4807,7 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
         syncPadelRacket(p);
         const hz = SPORT_CONFIGS.padel.naturalHz;
         const wallZ = -0.879; // front of glass (-0.913) + ball radius (0.034)
-        const wallX = Math.max(-0.82, Math.min(0.82, cachedPadelImpact.x - 0.08));
+        const wallX = Math.max(-0.82, Math.min(0.82, cachedPadelImpact.x - 0.16));
         const dtGlassToHit = (0.54 - 0.35) / hz;
         const dtFloorToHit = (0.54 - 0.22) / hz;
         const vzAfter = (cachedPadelImpact.z - wallZ) / dtGlassToHit;
@@ -4816,14 +4894,14 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
         const hz = SPORT_CONFIGS.volleyball.naturalHz;
         if (p <= 0.54) {
           const dtBefore = (0.54 - p) / hz;
-          // Reverse ballistic trace of incoming set Vin = (0, -1.8, -0.5) meeting cachedVolleyballContact at .54!
+          // Reverse ballistic trace of incoming set peaking visibly right above hitter at 40..50% -> exact .54 contact!
           volleyball.position.set(
-            cachedVolleyballContact.x,
-            Math.max(0.105, cachedVolleyballContact.y + 1.8 * dtBefore - 4.905 * dtBefore * dtBefore),
-            cachedVolleyballContact.z + 0.5 * dtBefore
+            cachedVolleyballContact.x - 0.18 * dtBefore,
+            Math.max(0.105, cachedVolleyballContact.y + 0.65 * dtBefore - 2.6 * dtBefore * dtBefore),
+            cachedVolleyballContact.z + 0.45 * dtBefore
           );
           volleyball.rotation.set(-dtBefore * 4, 0, 0);
-          volleyballMat.opacity = p < 0.14 ? 0 : smooth5((p - 0.14) / 0.12);
+          volleyballMat.opacity = p < 0.12 ? 0 : smooth5((p - 0.12) / 0.10);
         } else {
           const tau = (p - 0.54) / hz;
           volleyball.position.set(

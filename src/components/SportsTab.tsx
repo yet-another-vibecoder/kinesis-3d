@@ -220,7 +220,15 @@ export function SportsTab({
         <div className="lg:col-span-4 space-y-2">
           <div className="grid grid-cols-3 gap-1.5">
             <div className="bg-[#0b0f17] border border-slate-800/90 rounded-lg px-2 py-1.5">
-              <div className="text-[10px] text-slate-400 truncate">{t.controls.grfLabel}</div>
+              <div className="text-[10px] text-slate-400 truncate">
+                {metrics.sportId === 'swimming' || metrics.sportId === 'breaststroke'
+                  ? t.controls.waterThrustLabel
+                  : metrics.sportId === 'cycling'
+                    ? t.controls.pedalForceLabel
+                    : metrics.sportId === 'rowing'
+                      ? t.controls.rowingForceLabel
+                      : t.controls.grfLabel}
+              </div>
               <div className="text-xs font-semibold text-slate-100">
                 {metrics.grfN} N
               </div>
