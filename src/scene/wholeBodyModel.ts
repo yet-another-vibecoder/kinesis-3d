@@ -5,7 +5,9 @@ import {
   SPORT_CONFIGS,
   sampleBoxingGuardTrack,
   sampleBreaststrokeAnkle,
+  sampleBreaststrokePalmTarget,
   sampleCrawlIkTrack,
+  sampleCrawlPalmTarget,
   sampleGolfTrack,
 } from '../biomechanics/sports.ts';
 import type {
@@ -4525,6 +4527,25 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
         }
       }
     } else if (isSwimSport) {
+      // Exact analytical forearm pronation solver: aligns palm normal (+Z of handAnchor) to desired world-space
+      // downward/propulsive normal under non-uniform anthropometry scaling without altering wrist position!
+      const alignSwimPalm = (
+        arm: ArmRig,
+        nx: number,
+        ny: number,
+        nz: number,
+        wristCupRad: number
+      ) => {
+        arm.elbowPivot.updateWorldMatrix(true, false);
+        ikParentToRoot.multiplyMatrices(rootInv, arm.elbowPivot.matrixWorld);
+        ikLin.setFromMatrix4(ikParentToRoot);
+        ikLinT.copy(ikLin).transpose(); // normal-preserving pullback: L^T * n_root -> n_local!
+        tmpV1.set(nx, ny, nz).normalize().applyMatrix3(ikLinT);
+        const pronationRad = Math.atan2(tmpV1.x, tmpV1.z);
+        arm.forearmTwistPivot.rotation.set(0, pronationRad, 0);
+        arm.handAnchor.rotation.set(wristCupRad, 0, 0, 'XYZ');
+      };
+
       if (metrics.sportId === 'swimming') {
         // Codex cyclic 3D wrist + elbow-pole IK: deep high-elbow underwater pull + true over-water elbow/wrist clearance!
         root.updateMatrixWorld(true);
@@ -4573,10 +4594,18 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
             true,
             arm.forearmTwistPivot
           );
-          // Smooth hydrodynamic hand alignment inline with the solved IK forearm (prevents backward-bent wrist underwater!)
-          const isUnderwaterPull = uSide > 0.04 && uSide < 0.50;
-          arm.forearmTwistPivot.rotation.set(0, isUnderwaterPull ? -s * 0.28 : s * 0.12, 0);
-          arm.handAnchor.rotation.set(isUnderwaterPull ? -0.14 : 0.06, 0, 0, 'XYZ');
+          // Exact hydrodynamic palm pronation: palms ALWAYS down (-Y) in glide/recovery & backward (-Z) in pull!
+          const pTarget = sampleCrawlPalmTarget(uSide);
+          alignSwimPalm(arm, s * pTarget.nx, pTarget.ny, pTarget.nz, pTarget.wristCupRad);
+        }
+      } else if (metrics.sportId === 'breaststroke') {
+        // Exact hydrodynamic palm pronation for Breaststroke: palms flat DOWN in glide/shoot, pitched out/back in outsweep & in/back in insweep!
+        root.updateMatrixWorld(true);
+        rootInv.copy(root.matrixWorld).invert();
+        const bPalm = sampleBreaststrokePalmTarget(p);
+        for (const s of [-1, 1]) {
+          const arm = s === 1 ? leftArm : rightArm;
+          alignSwimPalm(arm, s * bPalm.nx, bPalm.ny, bPalm.nz, bPalm.wristCupRad);
         }
       }
 

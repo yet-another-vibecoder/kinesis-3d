@@ -827,7 +827,7 @@ export function computeCyclingFittedKneeRad(
 // 8. Swimming (Front Crawl): cyclic 3D wrist & elbow-pole landmark table for true high-elbow pull & over-water clearance!
 const CRAWL_WRIST_DX = scalarTrack([
   [0.00, -0.015], [0.10, 0.015], [0.21, 0.015], [0.32, 0.015], [0.43, 0.040],
-  [0.52, 0.045], [0.64, 0.135], [0.76, 0.145], [0.88, 0.105], [0.95, 0.045],
+  [0.52, 0.045], [0.64, 0.165], [0.76, 0.195], [0.88, 0.140], [0.95, 0.055],
 ]);
 const CRAWL_WRIST_Y = scalarTrack([
   [0.00, 0.820], [0.10, 0.690], [0.21, 0.480], [0.32, 0.480], [0.43, 0.570],
@@ -866,6 +866,67 @@ export function sampleCrawlIkTrack(uPhase: number): {
     elbowDx: CRAWL_ELBOW_DX(u),
     elbowY: CRAWL_ELBOW_Y(u),
     elbowDz: CRAWL_ELBOW_DZ(u),
+  };
+}
+
+// Analytical target palm normals in root space for Front Crawl (left-side sign; multiply nx by sideSign +1/-1!)
+// Ensures palms face downward (-Y) at entry/glide, backward (-Z) during underwater pull, and inward-down (-s*X, -Y)
+// during vertical-forearm high-elbow recovery (zero collinear flip, never skyward!)
+const CRAWL_PALM_NX = scalarTrack([
+  [0.00, -0.14], [0.12, -0.24], [0.28, -0.18], [0.40, -0.10], [0.50, -0.58], [0.64, -0.86], [0.76, -0.88], [0.88, -0.56], [0.95, -0.26],
+]);
+const CRAWL_PALM_NY = scalarTrack([
+  [0.00, -0.94], [0.12, -0.48], [0.28, -0.34], [0.40, -0.82], [0.50, -0.80], [0.64, -0.46], [0.76, -0.40], [0.88, -0.76], [0.95, -0.92],
+]);
+const CRAWL_PALM_NZ = scalarTrack([
+  [0.00, -0.28], [0.12, -0.84], [0.28, -0.92], [0.40, -0.56], [0.50, -0.14], [0.64, -0.22], [0.76, -0.24], [0.88, -0.32], [0.95, -0.28],
+]);
+const CRAWL_WRIST_CUP = scalarTrack([
+  [0.00, -0.02], [0.12, -0.10], [0.28, -0.12], [0.43, -0.08], [0.54, 0.00], [0.76, 0.02], [0.92, 0.00],
+]);
+
+export function sampleCrawlPalmTarget(uPhase: number): {
+  nx: number;
+  ny: number;
+  nz: number;
+  wristCupRad: number;
+} {
+  const u = wrap01(uPhase);
+  return {
+    nx: CRAWL_PALM_NX(u),
+    ny: CRAWL_PALM_NY(u),
+    nz: CRAWL_PALM_NZ(u),
+    wristCupRad: CRAWL_WRIST_CUP(u),
+  };
+}
+
+// Analytical target palm normals in root space for Breaststroke (left-side sign; multiply nx by sideSign +1/-1!)
+// Palms stay flat downward (-Y) in glide & shoot, pitched outward-back in outsweep, and inward-back in insweep!
+const BREAST_PALM_NX = scalarTrack([
+  [0.00, 0.00], [0.15, 0.48], [0.30, 0.36], [0.43, -0.36], [0.56, -0.16], [0.77, 0.00], [0.84, 0.00],
+]);
+const BREAST_PALM_NY = scalarTrack([
+  [0.00, -0.98], [0.15, -0.68], [0.30, -0.56], [0.43, -0.54], [0.56, -0.95], [0.77, -0.98], [0.84, -0.98],
+]);
+const BREAST_PALM_NZ = scalarTrack([
+  [0.00, -0.18], [0.15, -0.55], [0.30, -0.74], [0.43, -0.76], [0.56, -0.24], [0.77, -0.18], [0.84, -0.18],
+]);
+const BREAST_WRIST_CUP = scalarTrack([
+  [0.00, 0.00], [0.15, -0.06], [0.30, -0.10], [0.43, -0.12], [0.56, 0.00], [0.77, 0.00], [0.84, 0.00],
+]);
+
+export function sampleBreaststrokePalmTarget(phase01: number): {
+  nx: number;
+  ny: number;
+  nz: number;
+  wristCupRad: number;
+} {
+  const p = wrap01(phase01);
+  return {
+    nx: BREAST_PALM_NX(p),
+    ny: BREAST_PALM_NY(p),
+    nz: BREAST_PALM_NZ(p),
+    wristCupRad: BREAST_WRIST_CUP(p),
   };
 }
 
