@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {
   evaluateKneeActivityCycle,
   evaluateKneeBiomechanics,
@@ -12,6 +12,7 @@ import {
 import { evaluateSportFrame, SPORT_CONFIGS } from '../biomechanics/sports.ts';
 import type {
   Anthropometry,
+  BodyLayerMode,
   DerivedAnthropometry,
   JointId,
   JointSide,
@@ -25,8 +26,10 @@ import type {
   SportId,
   ViewMode,
 } from '../biomechanics/types.ts';
+import { loadKinesisGlbAssets } from './glbAssets.ts';
 import { createKneeRig, type KneeRig } from './kneeModel.ts';
 import { createShoulderRig, type ShoulderRig } from './shoulderModel.ts';
+import { createStudioHdriEnvironment } from './studioEnv.ts';
 import { createProceduralTextures, type ProceduralTextureSet } from './textures.ts';
 import { createWholeBodyRig, type WholeBodyRig } from './wholeBodyModel.ts';
 
@@ -37,6 +40,7 @@ export type PickResult =
 
 export interface SceneRenderState {
   mode: ViewMode;
+  bodyLayer?: BodyLayerMode;
   sportMetrics: SportFrameMetrics;
   anthropometry: Anthropometry;
   derivedAnthro: DerivedAnthropometry;
@@ -137,6 +141,8 @@ export class SceneController {
   private readonly wholeBodyRig: WholeBodyRig;
   private kneeRig: KneeRig | null = null;
   private shoulderRig: ShoulderRig | null = null;
+  private loadedKneeGlb: GLTF | null = null;
+  private loadedShoulderGlb: GLTF | null = null;
   private readonly keyLight: THREE.DirectionalLight;
   private readonly pedestalGroup: THREE.Group;
   private readonly pedestalGeos: THREE.BufferGeometry[] = [];
@@ -209,19 +215,15 @@ export class SceneController {
     this.renderer.setSize(w, h);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 1.12;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.appendChild(this.renderer.domElement);
 
-    // Studio PBR IBL Environment via PMREM + RoomEnvironment
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    const roomEnv = new RoomEnvironment();
-    this.envRenderTarget = pmrem.fromScene(roomEnv, 0.04);
+    // Bespoke Photographic Multi-Softbox Studio HDRI Environment via PMREM
+    this.envRenderTarget = createStudioHdriEnvironment(this.renderer);
     this.scene.environment = this.envRenderTarget.texture;
-    this.scene.environmentIntensity = 0.60;
-    roomEnv.dispose();
-    pmrem.dispose();
+    this.scene.environmentIntensity = 0.78;
 
     // Subtle Studio Cyclorama Backdrop Sphere
     this.backdropTex = createStudioBackdropTexture();
@@ -252,34 +254,34 @@ export class SceneController {
       this.requestRender();
     });
 
-    // Cinematic Medical Studio 4-Point Lighting (tight 1024x1024 shadow frustum)
-    const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 0.72);
+    // Cinematic Medical Studio 4-Point Lighting (crisp 2048x2048 PCFSoft shadow map!)
+    const hemi = new THREE.HemisphereLight(0xe6f4ff, 0x162033, 0.68);
     this.scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight(0xfff5e4, 2.30);
+    const keyLight = new THREE.DirectionalLight(0xfff4e2, 2.35);
     this.keyLight = keyLight;
     keyLight.position.set(3.2, 5.2, 3.6);
     keyLight.castShadow = true;
-    keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.shadow.mapSize.set(2048, 2048);
     keyLight.shadow.camera.near = 1.0;
     keyLight.shadow.camera.far = 14;
     keyLight.shadow.camera.left = -1.85;
     keyLight.shadow.camera.right = 1.85;
     keyLight.shadow.camera.top = 2.6;
     keyLight.shadow.camera.bottom = -0.6;
-    keyLight.shadow.bias = -0.0005;
-    keyLight.shadow.normalBias = 0.015;
+    keyLight.shadow.bias = -0.00035;
+    keyLight.shadow.normalBias = 0.012;
     this.scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0x38bdf8, 1.40);
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 1.55);
     rimLight.position.set(-3.4, 3.2, -3.2);
     this.scene.add(rimLight);
 
-    const fillLight = new THREE.DirectionalLight(0xbfdbfe, 0.65);
+    const fillLight = new THREE.DirectionalLight(0xc7dfff, 0.72);
     fillLight.position.set(-2.8, 1.6, 2.8);
     this.scene.add(fillLight);
 
-    const underLight = new THREE.DirectionalLight(0x64748b, 0.35);
+    const underLight = new THREE.DirectionalLight(0x64748b, 0.36);
     underLight.position.set(0.4, -2.5, 1.8);
     this.scene.add(underLight);
 
@@ -330,6 +332,30 @@ export class SceneController {
     this.wholeBodyRig = createWholeBodyRig(this.textures);
     this.scene.add(this.wholeBodyRig.root);
 
+    // Load Blender-sculpted Photorealistic Human & Real Z-Anatomy MRI Joint GLBs asynchronously!
+    void loadKinesisGlbAssets((key, gltf) => {
+      if (this.disposed) return;
+      if (key === 'athlete') {
+        this.wholeBodyRig.attachHumanGlb(gltf);
+        if (this.latestState && this.mode === 'whole-body') {
+          const m = this.lastRenderedSportMetrics ?? this.latestState.sportMetrics;
+          this.wholeBodyRig.update(
+            m,
+            this.latestState.derivedAnthro,
+            this.latestState.selectedJoint,
+            this.latestState.bodyLayer ?? 'skin'
+          );
+        }
+      } else if (key === 'knee') {
+        this.loadedKneeGlb = gltf;
+        if (this.kneeRig) this.kneeRig.attachMedicalGlb(gltf);
+      } else if (key === 'shoulder') {
+        this.loadedShoulderGlb = gltf;
+        if (this.shoulderRig) this.shoulderRig.attachMedicalGlb(gltf);
+      }
+      this.requestRender();
+    });
+
     this.applyCameraPreset('whole-body');
     this.updateResponsiveFraming();
 
@@ -353,6 +379,9 @@ export class SceneController {
     if (!this.kneeRig) {
       this.kneeRig = createKneeRig(this.textures);
       this.kneeRig.root.position.set(0, 1.15, 0);
+      if (this.loadedKneeGlb) {
+        this.kneeRig.attachMedicalGlb(this.loadedKneeGlb);
+      }
     }
     return this.kneeRig;
   }
@@ -361,6 +390,9 @@ export class SceneController {
     if (!this.shoulderRig) {
       this.shoulderRig = createShoulderRig(this.textures);
       this.shoulderRig.root.position.set(-0.18, 1.18, 0);
+      if (this.loadedShoulderGlb) {
+        this.shoulderRig.attachMedicalGlb(this.loadedShoulderGlb);
+      }
     }
     return this.shoulderRig;
   }
@@ -588,6 +620,7 @@ export class SceneController {
     const playStarted = !this.isPlaying && state.isPlaying;
     const visualFlagsChanged =
       !prevState ||
+      prevState.bodyLayer !== state.bodyLayer ||
       prevState.xray !== state.xray ||
       prevState.exploded !== state.exploded ||
       prevState.isolateDeep !== state.isolateDeep ||
@@ -651,7 +684,12 @@ export class SceneController {
             )
           : state.sportMetrics;
         this.lastRenderedSportMetrics = m;
-        this.wholeBodyRig.update(m, state.derivedAnthro, state.selectedJoint);
+        this.wholeBodyRig.update(
+          m,
+          state.derivedAnthro,
+          state.selectedJoint,
+          state.bodyLayer ?? 'skin'
+        );
         if (withLiveInsets && this.hasVisibleInsets()) {
           this.syncLiveInsetRigs(m, state);
         }
@@ -1072,7 +1110,12 @@ export class SceneController {
             st.anthropometry
           );
           this.lastRenderedSportMetrics = liveMetrics;
-          this.wholeBodyRig.update(liveMetrics, st.derivedAnthro, st.selectedJoint);
+          this.wholeBodyRig.update(
+            liveMetrics,
+            st.derivedAnthro,
+            st.selectedJoint,
+            st.bodyLayer ?? 'skin'
+          );
           if (this.showLiveJoints && this.hasVisibleInsets()) {
             this.syncLiveInsetRigs(liveMetrics, st);
           }

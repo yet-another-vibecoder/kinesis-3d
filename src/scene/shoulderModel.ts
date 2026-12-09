@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { loadPctToRgb } from '../biomechanics/loadScale.ts';
 import type {
   DerivedAnthropometry,
@@ -15,6 +16,7 @@ import type { ProceduralTextureSet } from './textures.ts';
 export interface ShoulderRig {
   root: THREE.Group;
   pickables: THREE.Object3D[];
+  attachMedicalGlb: (gltf: GLTF) => void;
   update: (
     bio: ShoulderBiomechanicsResult,
     xray: boolean,
@@ -637,8 +639,9 @@ export function createShoulderRig(textures: ProceduralTextureSet): ShoulderRig {
     pecIns: new THREE.Vector3(-0.16, -0.44, 0.18),
   };
 
+  const scBasePos = new THREE.Vector3(1.12, 0.34, 0.22);
   const clavEndLocal = new THREE.Vector3(-1.12, 0.07, -0.14);
-  const clavRestLen = clavEndLocal.length();
+  let clavRestLen = clavEndLocal.length();
   const clavRestDir = clavEndLocal.clone().normalize();
   const scapToRig = new THREE.Matrix4();
   const qPlane = new THREE.Quaternion();
@@ -733,7 +736,7 @@ export function createShoulderRig(textures: ProceduralTextureSet): ShoulderRig {
     // 2. Clavicle locked geometrically to live AC joint on acromion (0.000 detachment across 0..175 deg!)
     transformLocal(scapToRig, anchors.acJointInScapula, acTarget);
     acTarget.y += ex * 0.26;
-    scPos.set(1.12 + ex * 0.18, 0.34 + ex * 0.16, 0.22);
+    scPos.set(scBasePos.x + ex * 0.18, scBasePos.y + ex * 0.16, scBasePos.z);
     clavLiveDir.subVectors(acTarget, scPos);
     const clavDist = clavLiveDir.length();
     if (clavDist > 1e-4) {
@@ -947,11 +950,96 @@ export function createShoulderRig(textures: ProceduralTextureSet): ShoulderRig {
     }
   };
 
+  let glbAttached = false;
+  const attachMedicalGlb = (gltf: GLTF) => {
+    if (glbAttached) return;
+    glbAttached = true;
+
+    const findGeo = (exactName: string): THREE.BufferGeometry | null => {
+      let found: THREE.BufferGeometry | null = null;
+      gltf.scene.traverse((obj) => {
+        if ((obj as THREE.Mesh).isMesh && obj.name === exactName) {
+          found = (obj as THREE.Mesh).geometry.clone();
+        }
+      });
+      return found;
+    };
+
+    const ensureCorticalUv = (geo: THREE.BufferGeometry) => {
+      if (geo.getAttribute('uv')) return;
+      const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+      const uvs = new Float32Array(pos.count * 2);
+      for (let i = 0; i < pos.count; i += 1) {
+        const x = pos.getX(i);
+        const y = pos.getY(i);
+        const z = pos.getZ(i);
+        uvs[i * 2] = Math.atan2(x, z) / (Math.PI * 2) + 0.5;
+        uvs[i * 2 + 1] = y * 0.65 + 0.5;
+      }
+      geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+    };
+
+    const swapGeo = (
+      mesh: THREE.Mesh,
+      glbName: string,
+      offset?: [number, number, number]
+    ): boolean => {
+      const geo = findGeo(glbName);
+      if (!geo) return false;
+      if (offset) geo.translate(offset[0], offset[1], offset[2]);
+      ensureCorticalUv(geo);
+      geo.computeBoundingSphere();
+      trackGeo(geo);
+      mesh.geometry = geo;
+      return true;
+    };
+
+    // Real MRI Scapula includes unified blade, spine, acromion roof, coracoid process & glenoid fossa!
+    if (swapGeo(bladeMesh, 'ShoulderScapula')) {
+      acromionMesh.visible = false;
+      coracoidMesh.visible = false;
+      glenoidMesh.visible = false;
+      glenoidCartMesh.visible = false;
+
+      // Snap rotator cuff, deltoid, coracoid & AC-joint anchors cleanly onto exact Z-Anatomy MRI fossae
+      // (real scapula sits in ~30 deg anatomical scapular plane sweeping posteriorly toward -Z!)
+      anchors.acJointInScapula.set(0.16, 0.33, -0.06);
+      anchors.supraOrigin.set(0.68, 0.22, -0.34);
+      anchors.supraMidArch.set(0.22, 0.27, -0.14);
+      anchors.infraOrigin.set(0.68, -0.22, -0.48);
+      anchors.teresOrigin.set(0.46, -0.44, -0.36);
+      anchors.subscapOrigin.set(0.64, -0.22, -0.36);
+      anchors.coracoidBase.set(0.39, 0.17, 0.16);
+      anchors.coracoidTip.set(0.33, 0.16, 0.25);
+      anchors.deltLatOrig.set(0.04, 0.30, -0.06);
+      anchors.deltPostOrig.set(0.46, 0.16, -0.34);
+    }
+    if (swapGeo(labrumMesh, 'ShoulderLabrum')) {
+      labrumMat.vertexColors = true;
+      labrumMat.needsUpdate = true;
+    }
+    // Offset MRI Clavicle into its exact sternoclavicular pivot (1.44, 0.18, 0.58) so AC & CC ligaments match!
+    if (swapGeo(clavMesh, 'ShoulderClavicle', [-1.44, -0.18, -0.58])) {
+      clavicleBoneMat.vertexColors = true;
+      clavicleBoneMat.needsUpdate = true;
+      scBasePos.set(1.44, 0.18, 0.58);
+      claviclePivot.position.copy(scBasePos);
+      clavEndLocal.set(0.16 - 1.44, 0.33 - 0.18, -0.06 - 0.58);
+      clavRestLen = clavEndLocal.length();
+      clavRestDir.copy(clavEndLocal).normalize();
+      anchors.clavConoid.set(0.44 - 1.44, 0.31 - 0.18, -0.01 - 0.58);
+      anchors.clavTrap.set(0.31 - 1.44, 0.31 - 0.18, -0.04 - 0.58);
+      anchors.deltAntOrig.set(0.34 - 1.44, 0.31 - 0.18, -0.02 - 0.58);
+    }
+    swapGeo(humerusMesh, 'ShoulderHumerus');
+    swapGeo(humCartMesh, 'ShoulderHumerusCartilage');
+  };
+
   const dispose = () => {
     for (const b of dynamicBands) b.dispose();
     for (const g of geometries) g.dispose();
     for (const m of materials) m.dispose();
   };
 
-  return { root, pickables, update, dispose };
+  return { root, pickables, attachMedicalGlb, update, dispose };
 }

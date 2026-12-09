@@ -83,6 +83,9 @@ export interface TranslationPack {
     liveSyncTag: string;
     hidePanel: string;
     showPanel: string;
+    layerSkin: string;
+    layerEcorche: string;
+    layerSkeleton: string;
   };
   controls: {
     play: string;
@@ -274,6 +277,9 @@ const RU: TranslationPack = {
     liveSyncTag: 'Синхронно со спортом',
     hidePanel: 'Свернуть (H)',
     showPanel: 'Панель (H)',
+    layerSkin: 'Кожа',
+    layerEcorche: 'Мышцы',
+    layerSkeleton: 'Скелет',
   },
   controls: {
     play: 'Старт',
@@ -756,6 +762,9 @@ const EN: TranslationPack = {
     liveSyncTag: 'Synced to sport',
     hidePanel: 'Collapse (H)',
     showPanel: 'Panel (H)',
+    layerSkin: 'Skin',
+    layerEcorche: 'Muscles',
+    layerSkeleton: 'Skeleton',
   },
   controls: {
     play: 'Play',

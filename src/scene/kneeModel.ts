@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { loadPctToRgb } from '../biomechanics/loadScale.ts';
 import type {
   DerivedAnthropometry,
@@ -16,6 +17,7 @@ import type { ProceduralTextureSet } from './textures.ts';
 export interface KneeRig {
   root: THREE.Group;
   pickables: THREE.Object3D[];
+  attachMedicalGlb: (gltf: GLTF) => void;
   update: (
     bio: KneeBiomechanicsResult,
     xray: boolean,
@@ -902,7 +904,9 @@ export function createKneeRig(textures: ProceduralTextureSet): KneeRig {
     wTmpA.copy(anchors.femurCondyleCenter).applyEuler(femurGroup.rotation);
     const fNorm = Math.max(0, Math.min(1, bio.input.flexionDeg / 140));
     const sepEnvelope = 0.014 + 0.032 * fNorm + 0.036 * fNorm * fNorm + 0.078 * fNorm * fNorm * fNorm;
-    const liftClearance = Math.sin(flexRad) * 0.138 + Math.max(0, flexRad - 1.57) * 0.045 + sepEnvelope;
+    const rawLift = Math.sin(flexRad) * 0.138 + Math.max(0, flexRad - 1.57) * 0.045 + sepEnvelope;
+    // MRI femur GLB already includes physiological joint-space offset; tighten clearance cleanly so condyles seat on menisci!
+    const liftClearance = glbAttached ? rawLift * 0.62 - 0.020 : rawLift;
     femurGroup.position.set(
       anchors.femurCondyleCenter.x - wTmpA.x,
       anchors.femurCondyleCenter.y - wTmpA.y + liftClearance + ex * 0.46,
@@ -1174,11 +1178,78 @@ export function createKneeRig(textures: ProceduralTextureSet): KneeRig {
     }
   };
 
+  let glbAttached = false;
+  const attachMedicalGlb = (gltf: GLTF) => {
+    if (glbAttached) return;
+    glbAttached = true;
+
+    const findGeo = (exactName: string): THREE.BufferGeometry | null => {
+      let found: THREE.BufferGeometry | null = null;
+      gltf.scene.traverse((obj) => {
+        if ((obj as THREE.Mesh).isMesh && obj.name === exactName) {
+          found = (obj as THREE.Mesh).geometry.clone();
+        }
+      });
+      return found;
+    };
+
+    const ensureCylindricalUv = (geo: THREE.BufferGeometry) => {
+      if (geo.getAttribute('uv')) return;
+      const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+      const uvs = new Float32Array(pos.count * 2);
+      for (let i = 0; i < pos.count; i += 1) {
+        const x = pos.getX(i);
+        const y = pos.getY(i);
+        const z = pos.getZ(i);
+        uvs[i * 2] = Math.atan2(x, z) / (Math.PI * 2) + 0.5;
+        uvs[i * 2 + 1] = y * 0.65 + 0.5;
+      }
+      geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+    };
+
+    const swapMeshGeo = (
+      mesh: THREE.Mesh,
+      glbName: string,
+      offset?: [number, number, number]
+    ) => {
+      const geo = findGeo(glbName);
+      if (!geo) return;
+      if (offset) geo.translate(offset[0], offset[1], offset[2]);
+      ensureCylindricalUv(geo);
+      geo.computeBoundingSphere();
+      trackGeo(geo);
+      mesh.geometry = geo;
+    };
+
+    swapMeshGeo(femurMesh, 'KneeFemur');
+    swapMeshGeo(femCartMesh, 'KneeFemurCartilage');
+    swapMeshGeo(tibiaMesh, 'KneeTibia');
+    swapMeshGeo(fibulaMesh, 'KneeFibula', [0.46, 0, 0.17]);
+    swapMeshGeo(patellaMesh, 'KneePatella');
+    swapMeshGeo(medMen, 'KneeMedialMeniscus', [-0.20, 0.008, 0.025]);
+    swapMeshGeo(latMen, 'KneeLateralMeniscus', [0.20, 0.008, 0.025]);
+
+    // Enable Cycles-baked vertex AO on real MRI menisci & tuck hamstring bellies snugly against posterior MRI femur!
+    medMenMat.vertexColors = true;
+    medMenMat.needsUpdate = true;
+    latMenMat.vertexColors = true;
+    latMenMat.needsUpdate = true;
+    anchors.hamMidLat.set(-0.20, 1.12, -0.30);
+    anchors.hamMidMed.set(0.20, 1.12, -0.30);
+    anchors.hamCondyleLat.set(-0.31, 0.28, -0.38);
+    anchors.hamCondyleMed.set(0.31, 0.28, -0.38);
+
+    // Hide procedural secondary cartilage shells superseded by MRI geometry
+    tibiaCartMed.visible = false;
+    tibiaCartLat.visible = false;
+    patCartMesh.visible = false;
+  };
+
   const dispose = () => {
     for (const b of dynamicBands) b.dispose();
     for (const g of geometries) g.dispose();
     for (const m of materials) m.dispose();
   };
 
-  return { root, pickables, update, dispose };
+  return { root, pickables, attachMedicalGlb, update, dispose };
 }

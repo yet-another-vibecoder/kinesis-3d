@@ -19,6 +19,7 @@ import {
 import { evaluateSportFrame } from './biomechanics/sports.ts';
 import type {
   Anthropometry,
+  BodyLayerMode,
   JointId,
   JointSide,
   KneeStateInput,
@@ -58,6 +59,7 @@ export function App() {
   const [mobileHudExpanded, setMobileHudExpanded] = useState(false);
 
   // Whole-Body Sport state
+  const [bodyLayer, setBodyLayer] = useState<BodyLayerMode>('skin');
   const [sportId, setSportId] = useState<SportId>('football');
   const [phase, setPhase] = useState<number>(0.45);
   const [intensityPct, setIntensityPct] = useState<number>(85);
@@ -225,6 +227,7 @@ export function App() {
     if (demoModalOpen) return;
     ctrl.updateState({
       mode,
+      bodyLayer,
       sportMetrics,
       anthropometry,
       derivedAnthro,
@@ -246,6 +249,7 @@ export function App() {
     });
   }, [
     mode,
+    bodyLayer,
     sportMetrics,
     anthropometry,
     derivedAnthro,
@@ -553,6 +557,7 @@ export function App() {
     ctrl.updateState(
       {
         mode,
+        bodyLayer,
         sportMetrics,
         anthropometry,
         derivedAnthro,
@@ -577,6 +582,7 @@ export function App() {
     ctrl.applyCameraPreset(mode);
   }, [
     mode,
+    bodyLayer,
     sportMetrics,
     anthropometry,
     derivedAnthro,
@@ -645,11 +651,13 @@ export function App() {
             t={t}
             lang={lang}
             mode={mode}
+            bodyLayer={bodyLayer}
             xray={xray}
             exploded={exploded}
             isolateDeep={isolateDeep}
             showLiveJoints={showLiveJoints}
             onLangChange={setLang}
+            onBodyLayerChange={setBodyLayer}
             onResetCamera={handleResetCamera}
             onToggleXray={() => setXray((v) => !v)}
             onToggleExploded={() => setExploded((v) => !v)}

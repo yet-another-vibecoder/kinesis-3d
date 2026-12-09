@@ -1,0 +1,609 @@
+import * as THREE from 'three';
+import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import type { BodyLayerMode, DerivedAnthropometry } from '../biomechanics/types.ts';
+
+interface RigRestMeta {
+  statureM: number;
+  pelvisY: number;
+  hipY: number;
+  kneeY: number;
+  ankleY: number;
+  shoulderY: number;
+  thighLen: number;
+  shinLen: number;
+  upperArmLen: number;
+  forearmLen: number;
+  anatRestQ: Record<string, [number, number, number, number]>;
+}
+
+export interface ProceduralSourcePivots {
+  root: THREE.Group;
+  pelvisPivot: THREE.Object3D;
+  spinePivot: THREE.Object3D;
+  thoraxPivot: THREE.Object3D;
+  headPivot: THREE.Object3D;
+  leftClavPivot: THREE.Object3D;
+  rightClavPivot: THREE.Object3D;
+  leftShoulderPivot: THREE.Object3D;
+  leftElbowPivot: THREE.Object3D;
+  leftForearmTwistPivot: THREE.Object3D;
+  leftHandAnchor: THREE.Object3D;
+  rightShoulderPivot: THREE.Object3D;
+  rightElbowPivot: THREE.Object3D;
+  rightForearmTwistPivot: THREE.Object3D;
+  rightHandAnchor: THREE.Object3D;
+  leftHipPivot: THREE.Object3D;
+  leftKneePivot: THREE.Object3D;
+  leftAnklePivot: THREE.Object3D;
+  rightHipPivot: THREE.Object3D;
+  rightKneePivot: THREE.Object3D;
+  rightAnklePivot: THREE.Object3D;
+}
+
+interface FingerBoneRef {
+  bone: THREE.Bone;
+  restLocalQ: THREE.Quaternion;
+  isThumb: boolean;
+  side: 'l' | 'r';
+  curlScale: number;
+}
+
+const BONE_ORDER = [
+  'pelvis',
+  'spine_01',
+  'spine_02',
+  'spine_03',
+  'neck_01',
+  'head',
+  'clavicle_l',
+  'upperarm_l',
+  'lowerarm_l',
+  'hand_l',
+  'clavicle_r',
+  'upperarm_r',
+  'lowerarm_r',
+  'hand_r',
+  'thigh_l',
+  'calf_l',
+  'foot_l',
+  'thigh_r',
+  'calf_r',
+  'foot_r',
+] as const;
+
+type MappedBoneName = (typeof BONE_ORDER)[number];
+
+/**
+ * Drives the Blender-sculpted, 53-bone rigged `athlete_human.glb` SkinnedMesh directly from
+ * Kinesis 3D's verified procedural biomechanics & IK pivots with zero-twist bind-offset retargeting,
+ * live Male/Female/Senior/Heavy/Lean morph targets, finger grip articulation, and 3-layer rendering
+ * (`skin` photorealistic PBR, `ecorche` clinical glass envelope, `skeleton` subtle silhouette).
+ */
+export class HumanSkinRig {
+  public readonly group = new THREE.Group();
+  private readonly glbScene: THREE.Group;
+  private readonly bones = new Map<string, THREE.Bone>();
+  private readonly bindOffsets = new Map<MappedBoneName, THREE.Quaternion>();
+  private readonly lowerSwingOffsets = new Map<'lowerarm_l' | 'lowerarm_r', THREE.Quaternion>();
+  private readonly fingerBones: FingerBoneRef[] = [];
+  private readonly morphMeshes: THREE.SkinnedMesh[] = [];
+  private readonly bodyMeshes: THREE.SkinnedMesh[] = [];
+  private readonly shortsMeshes: THREE.SkinnedMesh[] = [];
+  private readonly femaleTopMeshes: THREE.SkinnedMesh[] = [];
+  private readonly hairCapMeshes: THREE.SkinnedMesh[] = [];
+  private readonly ponytailMeshes: THREE.SkinnedMesh[] = [];
+  private readonly eyeMeshes: THREE.SkinnedMesh[] = [];
+  private readonly restMeta: RigRestMeta;
+
+  // Upgraded PBR materials + clinical glass-contour overlay material for Écorché / Skeleton modes
+  private readonly skinOpaqueMats = new Map<THREE.Mesh, THREE.Material>();
+  private readonly glassSkinMat: THREE.MeshPhysicalMaterial;
+  private hairMaterial: THREE.MeshPhysicalMaterial | null = null;
+  private readonly baseHairColor = new THREE.Color(0xffffff);
+  private readonly grayHairColor = new THREE.Color(0x9ca3af);
+  private readonly seniorSkinTint = new THREE.Color(0xf3ebe4);
+  private readonly youngSkinTint = new THREE.Color(0xffffff);
+  private skinMaterial: THREE.MeshPhysicalMaterial | null = null;
+
+  // Zero-allocation scratch math
+  private readonly rootInv = new THREE.Matrix4();
+  private readonly qRootInv = new THREE.Quaternion();
+  private readonly qSrcW = new THREE.Quaternion();
+  private readonly qSrcAux = new THREE.Quaternion();
+  private readonly qParentW = new THREE.Quaternion();
+  private readonly qBoneW = new THREE.Quaternion();
+  private readonly qCurl = new THREE.Quaternion();
+  private readonly vPelvisTarget = new THREE.Vector3();
+  private readonly vPelvisNow = new THREE.Vector3();
+  private readonly vFootL = new THREE.Vector3();
+  private readonly vFootR = new THREE.Vector3();
+  private readonly vBallL = new THREE.Vector3();
+  private readonly vBallR = new THREE.Vector3();
+  private readonly curlAxisX = new THREE.Vector3(1, 0, 0);
+  private readonly curlAxisZ = new THREE.Vector3(0, 0, 1);
+
+  private currentLayer: BodyLayerMode = 'skin';
+
+  constructor(gltf: GLTF) {
+    this.glbScene = gltf.scene;
+    this.group.name = 'BlenderHumanSkinRig';
+    this.group.add(this.glbScene);
+
+    // Parse rigRestMeta exported in Blender extras on AthleteRig
+    let parsedMeta: RigRestMeta | null = null;
+    this.glbScene.traverse((obj) => {
+      if (obj.userData && typeof obj.userData.rigRestMeta === 'string') {
+        try {
+          parsedMeta = JSON.parse(obj.userData.rigRestMeta) as RigRestMeta;
+        } catch {
+          parsedMeta = null;
+        }
+      }
+      if ((obj as THREE.Bone).isBone) {
+        this.bones.set(obj.name, obj as THREE.Bone);
+      }
+    });
+
+    this.restMeta = parsedMeta ?? {
+      statureM: 1.8,
+      pelvisY: 0.94,
+      hipY: 0.90,
+      kneeY: 0.48,
+      ankleY: 0.08,
+      shoulderY: 1.46,
+      thighLen: 0.42,
+      shinLen: 0.40,
+      upperArmLen: 0.29,
+      forearmLen: 0.26,
+      anatRestQ: {},
+    };
+
+    this.glassSkinMat = new THREE.MeshPhysicalMaterial({
+      color: 0xcbe8ff,
+      roughness: 0.28,
+      metalness: 0.02,
+      transmission: 0.0,
+      transparent: true,
+      opacity: 0.13,
+      depthWrite: false,
+      side: THREE.FrontSide,
+      clearcoat: 0.55,
+      clearcoatRoughness: 0.22,
+      sheen: 0.45,
+      sheenColor: new THREE.Color(0x38bdf8),
+    });
+
+    // Upgrade GLTF StandardMaterials into lush studio MeshPhysicalMaterials (dermal sheen, wet eyes, crisp matte Lycra!)
+    this.glbScene.traverse((obj) => {
+      if (!(obj as THREE.SkinnedMesh).isSkinnedMesh) return;
+      const sm = obj as THREE.SkinnedMesh;
+      sm.frustumCulled = false; // SkinnedMesh bounding box in rest pose can falsely frustum-cull during jumps/swimming!
+      sm.castShadow = true;
+      sm.receiveShadow = true;
+
+      const origMat = Array.isArray(sm.material) ? sm.material[0] : sm.material;
+      const std = origMat as THREE.MeshStandardMaterial;
+      const matName = std?.name ?? '';
+      const meshName = sm.name;
+
+      if (sm.morphTargetDictionary && sm.morphTargetInfluences) {
+        this.morphMeshes.push(sm);
+      }
+
+      if (meshName.startsWith('AthleteEye') || matName.includes('Eye')) {
+        const eyePhys = new THREE.MeshPhysicalMaterial({
+          map: std.map ?? null,
+          color: 0xffffff,
+          roughness: 0.04,
+          metalness: 0.0,
+          clearcoat: 1.0,
+          clearcoatRoughness: 0.03,
+          ior: 1.42,
+        });
+        sm.material = eyePhys;
+        sm.castShadow = false;
+        this.eyeMeshes.push(sm);
+      } else if (meshName.includes('Shorts') || meshName.includes('Body.001')) {
+        const fabPhys = new THREE.MeshPhysicalMaterial({
+          map: std.map ?? null,
+          normalMap: std.normalMap ?? null,
+          normalScale: new THREE.Vector2(0.42, 0.42),
+          color: 0xffffff,
+          roughness: 0.80,
+          metalness: 0.02,
+          sheen: 0.32,
+          sheenRoughness: 0.72,
+          sheenColor: new THREE.Color(0x334155),
+        });
+        sm.material = fabPhys;
+        this.shortsMeshes.push(sm);
+      } else if (meshName.includes('FemaleSportsTop') || meshName.includes('Body.002')) {
+        const topPhys = new THREE.MeshPhysicalMaterial({
+          map: std.map ?? null,
+          normalMap: std.normalMap ?? null,
+          normalScale: new THREE.Vector2(0.42, 0.42),
+          color: 0xffffff,
+          roughness: 0.80,
+          metalness: 0.02,
+          sheen: 0.32,
+          sheenRoughness: 0.72,
+          sheenColor: new THREE.Color(0x334155),
+        });
+        sm.material = topPhys;
+        this.femaleTopMeshes.push(sm);
+      } else if (
+        meshName.includes('Hair') ||
+        meshName.includes('Ponytail') ||
+        meshName.includes('Body.003') ||
+        matName.includes('Hair')
+      ) {
+        if (!this.hairMaterial) {
+          this.hairMaterial = new THREE.MeshPhysicalMaterial({
+            map: std.map ?? null,
+            normalMap: std.normalMap ?? null,
+            normalScale: new THREE.Vector2(0.65, 0.65),
+            color: 0xffffff,
+            roughness: 0.52,
+            metalness: 0.04,
+            sheen: 0.48,
+            sheenRoughness: 0.48,
+            sheenColor: new THREE.Color(0x7c5c46),
+          });
+        }
+        sm.material = this.hairMaterial;
+        if (meshName.includes('Ponytail')) {
+          this.ponytailMeshes.push(sm);
+        } else {
+          this.hairCapMeshes.push(sm);
+        }
+      } else if (matName.includes('Skin') || meshName === 'AthleteBody') {
+        const skinPhys = new THREE.MeshPhysicalMaterial({
+          map: std.map ?? null,
+          roughnessMap: std.roughnessMap ?? null,
+          normalMap: std.normalMap ?? null,
+          normalScale: new THREE.Vector2(0.36, 0.36),
+          color: 0xffffff,
+          roughness: 0.92, // multiplies roughnessMap (~0.52..0.60 -> ~0.48..0.55)
+          metalness: 0.0,
+          sheen: 0.34,
+          sheenRoughness: 0.68,
+          sheenColor: new THREE.Color(0xffcdb0),
+          clearcoat: 0.06,
+          clearcoatRoughness: 0.52,
+        });
+        this.skinMaterial = skinPhys;
+        sm.material = skinPhys;
+        this.skinOpaqueMats.set(sm, skinPhys);
+        this.bodyMeshes.push(sm);
+      } else if (matName.includes('Fabric')) {
+        // Fallback classification by material name if Blender renamed primitives
+        if (this.shortsMeshes.length === 0) {
+          this.shortsMeshes.push(sm);
+        } else {
+          this.femaleTopMeshes.push(sm);
+        }
+      }
+    });
+
+    // Compute exact zero-twist bind offsets in GLB rest pose: qBindOffset[B] = inv(qAnatRest[B]) * qGlbRestWorld[B]
+    this.group.updateMatrixWorld(true);
+    const qAnat = new THREE.Quaternion();
+    const qGlbW = new THREE.Quaternion();
+    const vDown = new THREE.Vector3(0, -1, 0);
+    const vBoneA = new THREE.Vector3();
+    const vBoneB = new THREE.Vector3();
+    const vDir = new THREE.Vector3();
+    for (const bName of BONE_ORDER) {
+      const bone = this.bones.get(bName);
+      if (!bone) continue;
+      bone.getWorldQuaternion(qGlbW);
+      const arr = this.restMeta.anatRestQ[bName];
+      if (arr && arr.length === 4) {
+        qAnat.set(arr[0], arr[1], arr[2], arr[3]).normalize();
+      } else {
+        qAnat.identity();
+      }
+      const offset = qAnat.clone().invert().multiply(qGlbW);
+      this.bindOffsets.set(bName, offset);
+
+      // Compute zero-twist swing bind offset for forearms (matching upperarm's neutral roll!)
+      // so pronation distributes smoothly 50/50 across elbow->wrist with ZERO candy-wrapper pinch!
+      if (bName === 'lowerarm_l' || bName === 'lowerarm_r') {
+        const handB = this.bones.get(bName === 'lowerarm_l' ? 'hand_l' : 'hand_r');
+        if (handB) {
+          bone.getWorldPosition(vBoneA);
+          handB.getWorldPosition(vBoneB);
+          vDir.subVectors(vBoneB, vBoneA).normalize();
+          const qSwing = new THREE.Quaternion().setFromUnitVectors(vDown, vDir);
+          this.lowerSwingOffsets.set(bName, qSwing.invert().multiply(qGlbW));
+        }
+      }
+    }
+
+    // Collect 30 finger bones for smooth athletic grip / open-palm articulation
+    const fingerPrefixes = ['index', 'middle', 'ring', 'pinky', 'thumb'];
+    for (const [bName, bone] of this.bones.entries()) {
+      const matched = fingerPrefixes.find((p) => bName.startsWith(p + '_'));
+      if (!matched) continue;
+      const isThumb = matched === 'thumb';
+      const side: 'l' | 'r' = bName.endsWith('_l') ? 'l' : 'r';
+      const isSeg1 = bName.includes('_01_');
+      const isSeg2 = bName.includes('_02_');
+      const curlScale = isThumb ? (isSeg1 ? 0.45 : 0.65) : isSeg1 ? 0.92 : isSeg2 ? 1.05 : 0.78;
+      this.fingerBones.push({
+        bone,
+        restLocalQ: bone.quaternion.clone(),
+        isThumb,
+        side,
+        curlScale,
+      });
+    }
+  }
+
+  public setLayerMode(mode: BodyLayerMode): void {
+    if (this.currentLayer === mode) return;
+    this.currentLayer = mode;
+
+    const isSkin = mode === 'skin';
+    this.glassSkinMat.opacity = mode === 'ecorche' ? 0.16 : 0.115;
+
+    for (const sm of this.bodyMeshes) {
+      sm.material = isSkin ? (this.skinOpaqueMats.get(sm) ?? sm.material) : this.glassSkinMat;
+      sm.castShadow = isSkin;
+      sm.receiveShadow = isSkin;
+      sm.renderOrder = isSkin ? 0 : 6;
+    }
+    for (const sm of this.shortsMeshes) sm.visible = isSkin;
+    for (const sm of this.hairCapMeshes) sm.visible = isSkin;
+    for (const sm of this.eyeMeshes) sm.visible = isSkin;
+    if (!isSkin) {
+      for (const sm of this.femaleTopMeshes) sm.visible = false;
+      for (const sm of this.ponytailMeshes) sm.visible = false;
+    }
+  }
+
+  public syncFromProcedural(
+    src: ProceduralSourcePivots,
+    derived: DerivedAnthropometry,
+    leftHandGrip: number,
+    rightHandGrip: number,
+    floorTargetMinY: number,
+    pinToFloor: boolean
+  ): void {
+    const isFemale = derived.sex === 'female';
+    const isSkin = this.currentLayer === 'skin';
+
+    // 1. Live Morph Targets: Female, Senior, Heavy, Lean (smoothly driven by user's Sex / Age / Weight / Height!)
+    const femaleW = isFemale ? 1.0 : 0.0;
+    const seniorW = Math.max(0, Math.min(1, (derived.ageYears - 38) / 40));
+    const bmiDelta = derived.bmi - 22.8;
+    const heavyW = Math.max(0, Math.min(1, bmiDelta / 9.5));
+    const leanW = Math.max(0, Math.min(1, -bmiDelta / 5.5));
+
+    for (let i = 0; i < this.morphMeshes.length; i += 1) {
+      const m = this.morphMeshes[i];
+      const dict = m.morphTargetDictionary;
+      const inf = m.morphTargetInfluences;
+      if (!dict || !inf) continue;
+      if (dict.Female !== undefined) inf[dict.Female] = femaleW;
+      if (dict.Senior !== undefined) inf[dict.Senior] = seniorW;
+      if (dict.Heavy !== undefined) inf[dict.Heavy] = heavyW;
+      if (dict.Lean !== undefined) inf[dict.Lean] = leanW;
+    }
+
+    // Sex-specific athletic top & ponytail visibility (strictly in Skin mode)
+    for (const sm of this.femaleTopMeshes) sm.visible = isSkin && isFemale;
+    for (const sm of this.ponytailMeshes) sm.visible = isSkin && isFemale;
+
+    // Realistic hair graying & subtle skin tone aging with ageYears
+    if (this.hairMaterial) {
+      this.hairMaterial.color.copy(this.baseHairColor).lerp(this.grayHairColor, derived.ageGraying * 0.72);
+    }
+    if (this.skinMaterial) {
+      this.skinMaterial.color.copy(this.youngSkinTint).lerp(this.seniorSkinTint, derived.ageGraying * 0.30);
+    }
+
+    // 2. Match exact anthropometry stature uniformly (morphs already model authentic sex/weight silhouette!)
+    // Female morph already scales MakeHuman body slightly shorter (~0.955x); compensate cleanly so exact heightCm matches!
+    const morphHeightComp = isFemale ? 1.045 : 1.0;
+    const uniformScale = derived.heightScale * 0.992 * morphHeightComp;
+    this.glbScene.scale.setScalar(uniformScale);
+    this.glbScene.position.set(0, 0, 0);
+    this.glbScene.rotation.set(0, 0, 0);
+
+    // 3. Extract procedural world quaternions in root-local space (zero allocation)
+    src.root.updateMatrixWorld(true);
+    this.rootInv.copy(src.root.matrixWorld).invert();
+    src.root.getWorldQuaternion(this.qRootInv).invert();
+
+    const getRootLocalQ = (obj: THREE.Object3D, out: THREE.Quaternion): THREE.Quaternion => {
+      obj.getWorldQuaternion(out);
+      return out.premultiply(this.qRootInv);
+    };
+
+    const setBoneFromQ = (bName: MappedBoneName, srcRootQ: THREE.Quaternion) => {
+      const bone = this.bones.get(bName);
+      const offset = this.bindOffsets.get(bName);
+      if (!bone || !offset) return;
+      this.qBoneW.copy(srcRootQ).multiply(offset);
+      if (bone.parent) {
+        bone.parent.updateWorldMatrix(true, false);
+        bone.parent.getWorldQuaternion(this.qParentW).premultiply(this.qRootInv).invert();
+        bone.quaternion.copy(this.qParentW).multiply(this.qBoneW);
+      } else {
+        bone.quaternion.copy(this.qBoneW);
+      }
+      bone.updateMatrixWorld(false);
+    };
+
+    // Ensure group world matrix is clean before hierarchical retargeting
+    this.group.updateMatrixWorld(true);
+
+    // Pelvis & Spine chain (smooth lumbar & cervical interpolation -> zero kinks!)
+    const qPelvis = getRootLocalQ(src.pelvisPivot, new THREE.Quaternion());
+    const qSpine = getRootLocalQ(src.spinePivot, new THREE.Quaternion());
+    const qThorax = getRootLocalQ(src.thoraxPivot, new THREE.Quaternion());
+    const qHead = getRootLocalQ(src.headPivot, new THREE.Quaternion());
+
+    setBoneFromQ('pelvis', qPelvis);
+    this.qSrcAux.copy(qPelvis).slerp(qSpine, 0.58);
+    setBoneFromQ('spine_01', this.qSrcAux);
+    setBoneFromQ('spine_02', qSpine);
+    setBoneFromQ('spine_03', qThorax);
+    this.qSrcAux.copy(qThorax).slerp(qHead, 0.48);
+    setBoneFromQ('neck_01', this.qSrcAux);
+    setBoneFromQ('head', qHead);
+
+    // Clavicles + Arms with zero-pinch swing-twist pronation distribution across lowerarm -> hand!
+    const setArmChain = (
+      side: 'l' | 'r',
+      clavSrc: THREE.Object3D,
+      shSrc: THREE.Object3D,
+      elbSrc: THREE.Object3D,
+      twistSrc: THREE.Object3D,
+      handSrc: THREE.Object3D
+    ) => {
+      const clavN: MappedBoneName = side === 'l' ? 'clavicle_l' : 'clavicle_r';
+      const upN: MappedBoneName = side === 'l' ? 'upperarm_l' : 'upperarm_r';
+      const loN: 'lowerarm_l' | 'lowerarm_r' = side === 'l' ? 'lowerarm_l' : 'lowerarm_r';
+      const hdN: MappedBoneName = side === 'l' ? 'hand_l' : 'hand_r';
+
+      setBoneFromQ(clavN, getRootLocalQ(clavSrc, this.qSrcW));
+      setBoneFromQ(upN, getRootLocalQ(shSrc, this.qSrcW));
+
+      // Distribute forearm axial pronation smoothly: 50% on lowerarm, 50% carried cleanly into hand!
+      const loBone = this.bones.get(loN);
+      const loSwingOff = this.lowerSwingOffsets.get(loN);
+      const loHandOff = this.bindOffsets.get(loN);
+      if (loBone && loSwingOff && loHandOff) {
+        getRootLocalQ(elbSrc, this.qSrcW);
+        const qNoTwistW = this.qSrcAux.copy(this.qSrcW).multiply(loSwingOff);
+        getRootLocalQ(twistSrc, this.qSrcW);
+        const qFullTwistW = this.qBoneW.copy(this.qSrcW).multiply(loHandOff);
+        // Shortest-hemisphere blend eliminates 180-deg flip & elbow/wrist candy-wrapper pinch!
+        if (qNoTwistW.dot(qFullTwistW) < 0) {
+          qFullTwistW.set(-qFullTwistW.x, -qFullTwistW.y, -qFullTwistW.z, -qFullTwistW.w);
+        }
+        qNoTwistW.slerp(qFullTwistW, 0.52);
+        if (loBone.parent) {
+          loBone.parent.updateWorldMatrix(true, false);
+          loBone.parent.getWorldQuaternion(this.qParentW).premultiply(this.qRootInv).invert();
+          loBone.quaternion.copy(this.qParentW).multiply(qNoTwistW);
+        } else {
+          loBone.quaternion.copy(qNoTwistW);
+        }
+        loBone.updateMatrixWorld(false);
+      } else {
+        setBoneFromQ(loN, getRootLocalQ(twistSrc, this.qSrcW));
+      }
+
+      setBoneFromQ(hdN, getRootLocalQ(handSrc, this.qSrcW));
+    };
+
+    setArmChain(
+      'l',
+      src.leftClavPivot,
+      src.leftShoulderPivot,
+      src.leftElbowPivot,
+      src.leftForearmTwistPivot,
+      src.leftHandAnchor
+    );
+    setArmChain(
+      'r',
+      src.rightClavPivot,
+      src.rightShoulderPivot,
+      src.rightElbowPivot,
+      src.rightForearmTwistPivot,
+      src.rightHandAnchor
+    );
+
+    // Legs (hips, knees, ankles — including Breaststroke whip-kick ankle turnout!)
+    setBoneFromQ('thigh_l', getRootLocalQ(src.leftHipPivot, this.qSrcW));
+    setBoneFromQ('calf_l', getRootLocalQ(src.leftKneePivot, this.qSrcW));
+    setBoneFromQ('foot_l', getRootLocalQ(src.leftAnklePivot, this.qSrcW));
+
+    setBoneFromQ('thigh_r', getRootLocalQ(src.rightHipPivot, this.qSrcW));
+    setBoneFromQ('calf_r', getRootLocalQ(src.rightKneePivot, this.qSrcW));
+    setBoneFromQ('foot_r', getRootLocalQ(src.rightAnklePivot, this.qSrcW));
+
+    // 4. Articulated 30-bone finger curl (racket/club/barbell/hood grips vs open swimming/volleyball palm!)
+    const gL = Math.max(0, Math.min(1, leftHandGrip));
+    const gR = Math.max(0, Math.min(1, rightHandGrip));
+    for (let i = 0; i < this.fingerBones.length; i += 1) {
+      const fb = this.fingerBones[i];
+      const g = fb.side === 'l' ? gL : gR;
+      const angle = g * 1.18 * fb.curlScale;
+      if (fb.isThumb) {
+        this.qCurl.setFromAxisAngle(this.curlAxisZ, (fb.side === 'l' ? 1 : -1) * angle * 0.72);
+      } else {
+        this.qCurl.setFromAxisAngle(this.curlAxisX, angle);
+      }
+      fb.bone.quaternion.copy(fb.restLocalQ).multiply(this.qCurl);
+    }
+
+    // 5. Align GLB pelvis dead onto procedural pelvisPivot in root-local coordinates!
+    this.group.updateMatrixWorld(true);
+    const glbPelvis = this.bones.get('pelvis');
+    if (glbPelvis) {
+      src.pelvisPivot.getWorldPosition(this.vPelvisTarget).applyMatrix4(this.rootInv);
+      glbPelvis.getWorldPosition(this.vPelvisNow).applyMatrix4(this.rootInv);
+      this.glbScene.position.add(this.vPelvisTarget).sub(this.vPelvisNow);
+    }
+
+    // 6. Precision floor-clearance alignment for grounded/airborne sports (0mm floor sink, 0mm float!)
+    if (pinToFloor) {
+      this.group.updateMatrixWorld(true);
+      const fL = this.bones.get('foot_l');
+      const fR = this.bones.get('foot_r');
+      const bL = this.bones.get('ball_l');
+      const bR = this.bones.get('ball_r');
+      if (fL && fR && bL && bR) {
+        fL.getWorldPosition(this.vFootL).applyMatrix4(this.rootInv);
+        fR.getWorldPosition(this.vFootR).applyMatrix4(this.rootInv);
+        bL.getWorldPosition(this.vBallL).applyMatrix4(this.rootInv);
+        bR.getWorldPosition(this.vBallR).applyMatrix4(this.rootInv);
+        // Sole surface sits ~0.072*scale below ankle joint & ~0.024*scale below metatarsal ball bone!
+        const soleL = Math.min(this.vFootL.y - 0.072 * uniformScale, this.vBallL.y - 0.024 * uniformScale);
+        const soleR = Math.min(this.vFootR.y - 0.072 * uniformScale, this.vBallR.y - 0.024 * uniformScale);
+        const minSoleY = Math.min(soleL, soleR);
+        const dy = floorTargetMinY - minSoleY;
+        // Clamp micro-correction cleanly so seated sports never jump, while grounded feet sit dead flush!
+        if (Math.abs(dy) < 0.16) {
+          this.glbScene.position.y += dy;
+        }
+      }
+    }
+
+    this.group.updateMatrixWorld(true);
+  }
+
+  public dispose(): void {
+    this.glassSkinMat.dispose();
+    const seenGeo = new Set<THREE.BufferGeometry>();
+    const seenMat = new Set<THREE.Material>();
+    this.glbScene.traverse((obj) => {
+      const m = obj as THREE.Mesh;
+      if (m.geometry && !seenGeo.has(m.geometry)) {
+        seenGeo.add(m.geometry);
+        m.geometry.dispose();
+      }
+      const mats = Array.isArray(m.material) ? m.material : m.material ? [m.material] : [];
+      for (const mt of mats) {
+        if (mt && !seenMat.has(mt)) {
+          seenMat.add(mt);
+          const std = mt as THREE.MeshStandardMaterial;
+          std.map?.dispose();
+          std.normalMap?.dispose();
+          std.roughnessMap?.dispose();
+          mt.dispose();
+        }
+      }
+    });
+    for (const mt of this.skinOpaqueMats.values()) {
+      if (!seenMat.has(mt)) {
+        seenMat.add(mt);
+        mt.dispose();
+      }
+    }
+  }
+}

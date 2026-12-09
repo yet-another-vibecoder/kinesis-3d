@@ -7,18 +7,20 @@ import {
   LOAD_SYMBOL_LOW,
   LOAD_SYMBOL_MODERATE,
 } from '../biomechanics/loadScale.ts';
-import type { Lang, ViewMode } from '../biomechanics/types.ts';
+import type { BodyLayerMode, Lang, ViewMode } from '../biomechanics/types.ts';
 import type { TranslationPack } from '../i18n/translations.ts';
 
 interface SceneOverlaysProps {
   t: TranslationPack;
   lang: Lang;
   mode: ViewMode;
+  bodyLayer: BodyLayerMode;
   xray: boolean;
   exploded: boolean;
   isolateDeep: boolean;
   showLiveJoints: boolean;
   onLangChange: (lang: Lang) => void;
+  onBodyLayerChange: (layer: BodyLayerMode) => void;
   onResetCamera: () => void;
   onToggleXray: () => void;
   onToggleExploded: () => void;
@@ -52,20 +54,47 @@ export function SceneOverlays({
   t,
   lang,
   mode,
+  bodyLayer,
   xray,
   exploded,
   isolateDeep,
   showLiveJoints,
   onLangChange,
+  onBodyLayerChange,
   onResetCamera,
   onToggleXray,
   onToggleExploded,
   onToggleIsolateDeep,
   onToggleLiveJoints,
 }: SceneOverlaysProps) {
+  const layerOptions: { id: BodyLayerMode; label: string }[] = [
+    { id: 'skin', label: t.overlays.layerSkin },
+    { id: 'ecorche', label: t.overlays.layerEcorche },
+    { id: 'skeleton', label: t.overlays.layerSkeleton },
+  ];
+
   return (
     <div className="pointer-events-auto shrink-0 flex flex-col items-end gap-1.5">
       <div className="flex items-center gap-1 sm:gap-1.5">
+        {mode === 'whole-body' && (
+          <div className="flex items-center bg-[#0d131f]/90 backdrop-blur-md p-0.5 rounded-lg border border-slate-800 shadow-lg">
+            {layerOptions.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => onBodyLayerChange(opt.id)}
+                className={`px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-md text-[10px] sm:text-[11px] font-medium transition-colors cursor-pointer ${
+                  bodyLayer === opt.id
+                    ? 'bg-cyan-500/25 text-cyan-200 border border-cyan-400/50'
+                    : 'text-slate-400 hover:text-slate-200 border border-transparent'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        )}
+
         {mode === 'whole-body' && (
           <button
             type="button"

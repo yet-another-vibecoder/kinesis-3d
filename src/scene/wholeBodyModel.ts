@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { loadPctToRgb } from '../biomechanics/loadScale.ts';
 import {
   evaluateSportPose,
@@ -11,6 +12,7 @@ import {
   sampleGolfTrack,
 } from '../biomechanics/sports.ts';
 import type {
+  BodyLayerMode,
   DerivedAnthropometry,
   JointId,
   JointSide,
@@ -24,12 +26,15 @@ import {
   createSculptedLongBone,
   type LoftSample,
 } from './anatomyGeo.ts';
+import { HumanSkinRig, type ProceduralSourcePivots } from './humanSkinRig.ts';
 import type { ProceduralTextureSet } from './textures.ts';
 
 interface TriLayerJointIndicator {
   jointId: JointId;
   side: JointSide;
   group: THREE.Group;
+  coreMesh: THREE.Mesh;
+  ringMesh: THREE.Mesh;
   coreMat: THREE.MeshPhysicalMaterial;
   ringMat: THREE.MeshBasicMaterial;
   haloMat: THREE.SpriteMaterial;
@@ -45,10 +50,12 @@ interface MuscleGroupRef {
 export interface WholeBodyRig {
   root: THREE.Group;
   pickables: THREE.Object3D[];
+  attachHumanGlb: (gltf: GLTF) => void;
   update: (
     metrics: SportFrameMetrics,
     derived: DerivedAnthropometry,
-    selectedJoint: { id: JointId; side: JointSide } | null
+    selectedJoint: { id: JointId; side: JointSide } | null,
+    bodyLayer?: BodyLayerMode
   ) => void;
   dispose: () => void;
 }
@@ -832,7 +839,7 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
     g.add(haloSprite);
 
     parent.add(g);
-    indicators.push({ jointId, side, group: g, coreMat, ringMat, haloMat, haloSprite });
+    indicators.push({ jointId, side, group: g, coreMesh: core, ringMesh: ring, coreMat, ringMat, haloMat, haloSprite });
   };
 
   const sphereGeo = trackGeo(new THREE.SphereGeometry(1, 18, 14));
@@ -1454,6 +1461,13 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
   headMesh.castShadow = true;
   headMesh.receiveShadow = true;
   headPivot.add(headMesh);
+
+  // Clinical Bone Skull visible strictly in Skeleton (`Скелет`) mode inside the ghosted head contour!
+  const skullMesh = new THREE.Mesh(headMesh.geometry, boneMat);
+  skullMesh.scale.set(0.93, 0.94, 0.92);
+  skullMesh.position.set(0, 0.004, -0.003);
+  skullMesh.visible = false;
+  headPivot.add(skullMesh);
 
   const hairMesh = new THREE.Mesh(trackGeo(createAthleticHairGeometry()), hairMat);
   hairMesh.castShadow = true;
@@ -2264,6 +2278,103 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
 
   const leftLeg = buildLeg('left');
   const rightLeg = buildLeg('right');
+
+  // Partition procedural anatomical body meshes (bones vs soft muscles/head) BEFORE mounting props/gloves
+  // so 3-layer switching (`skin` / `ecorche` / `skeleton`) is O(N) toggle with zero prop interference!
+  const indicatorGroupSet = new Set<THREE.Object3D>(indicators.map((ind) => ind.group));
+  const isInsideIndicator = (obj: THREE.Object3D): boolean => {
+    let cur: THREE.Object3D | null = obj;
+    while (cur && cur !== bodyScaleGroup) {
+      if (indicatorGroupSet.has(cur)) return true;
+      cur = cur.parent;
+    }
+    return false;
+  };
+  const proceduralBoneMeshes: THREE.Mesh[] = [];
+  const proceduralSoftMeshes: THREE.Mesh[] = [];
+  bodyScaleGroup.traverse((obj) => {
+    if (!(obj as THREE.Mesh).isMesh || isInsideIndicator(obj) || obj === skullMesh) return;
+    const mesh = obj as THREE.Mesh;
+    if (mesh.material === boneMat || mesh.material === cartilageMat) {
+      proceduralBoneMeshes.push(mesh);
+    } else {
+      proceduralSoftMeshes.push(mesh);
+    }
+  });
+
+  // Blender Photorealistic SkinnedMesh Human Layer (attached asynchronously once GLB loads)
+  let humanSkinRig: HumanSkinRig | null = null;
+  let activeLayerMode: BodyLayerMode = 'skin';
+  let lastAppliedLayerMode: BodyLayerMode | null = null;
+  let lastAppliedHasGlb = false;
+
+  const sourcePivots: ProceduralSourcePivots = {
+    root,
+    pelvisPivot,
+    spinePivot,
+    thoraxPivot,
+    headPivot,
+    leftClavPivot,
+    rightClavPivot,
+    leftShoulderPivot: leftArm.shoulderPivot,
+    leftElbowPivot: leftArm.elbowPivot,
+    leftForearmTwistPivot: leftArm.forearmTwistPivot,
+    leftHandAnchor: leftArm.handAnchor,
+    rightShoulderPivot: rightArm.shoulderPivot,
+    rightElbowPivot: rightArm.elbowPivot,
+    rightForearmTwistPivot: rightArm.forearmTwistPivot,
+    rightHandAnchor: rightArm.handAnchor,
+    leftHipPivot: leftLeg.hipPivot,
+    leftKneePivot: leftLeg.kneePivot,
+    leftAnklePivot: leftLeg.anklePivot,
+    rightHipPivot: rightLeg.hipPivot,
+    rightKneePivot: rightLeg.kneePivot,
+    rightAnklePivot: rightLeg.anklePivot,
+  };
+
+  const applyLayerVisibility = (layer: BodyLayerMode, isFemale: boolean) => {
+    activeLayerMode = layer;
+    const hasGlb = humanSkinRig !== null;
+    const showBones = layer === 'ecorche' || layer === 'skeleton' || !hasGlb;
+    const showSoft = layer === 'ecorche' || (layer === 'skin' && !hasGlb);
+
+    if (lastAppliedLayerMode !== layer || lastAppliedHasGlb !== hasGlb) {
+      lastAppliedLayerMode = layer;
+      lastAppliedHasGlb = hasGlb;
+
+      for (let i = 0; i < proceduralBoneMeshes.length; i += 1) {
+        proceduralBoneMeshes[i].visible = showBones;
+      }
+      for (let i = 0; i < proceduralSoftMeshes.length; i += 1) {
+        proceduralSoftMeshes[i].visible = showSoft;
+      }
+      if (humanSkinRig) {
+        humanSkinRig.group.visible = true;
+        humanSkinRig.setLayerMode(layer);
+      }
+
+      const skinActive = layer === 'skin' && hasGlb;
+      for (let i = 0; i < indicators.length; i += 1) {
+        const ind = indicators[i];
+        ind.coreMesh.visible = !skinActive;
+        ind.ringMesh.scale.setScalar(skinActive ? 1.55 : 1.0);
+        ind.ringMat.opacity = skinActive ? 0.68 : 0.92;
+      }
+    }
+
+    // Respect sex-specific procedural meshes ONLY when procedural soft layer is active!
+    hairMesh.visible = showSoft && !isFemale;
+    femaleHairGroup.visible = showSoft && isFemale;
+    femaleChestGroup.visible = showSoft && isFemale;
+    skullMesh.visible = layer === 'skeleton';
+  };
+
+  const attachHumanGlb = (gltf: GLTF) => {
+    if (humanSkinRig) return;
+    humanSkinRig = new HumanSkinRig(gltf);
+    root.add(humanSkinRig.group);
+    lastAppliedHasGlb = false; // trigger immediate visibility sync on next update!
+  };
 
   // Dynamic Ground Contact Shadows under Left & Right feet + Subtle GRF Pedestal Ring
   const contactShadowGeo = trackGeo(new THREE.PlaneGeometry(0.32, 0.42));
@@ -3733,9 +3844,10 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
 
     // Distinct Male vs Female cranial & chest morphology
     headMesh.scale.set(isFemale ? 0.94 : 1.0, isFemale ? 0.97 : 1.0, isFemale ? 0.95 : 1.0);
-    hairMesh.visible = !isFemale;
-    femaleHairGroup.visible = isFemale;
-    femaleChestGroup.visible = isFemale;
+    const showProcSoft = activeLayerMode === 'ecorche' || (activeLayerMode === 'skin' && !humanSkinRig);
+    hairMesh.visible = showProcSoft && !isFemale;
+    femaleHairGroup.visible = showProcSoft && isFemale;
+    femaleChestGroup.visible = showProcSoft && isFemale;
 
     pelvisPivot.position.set(0, pose.pelvisY, pose.pelvisZ);
     if (isSwim) {
@@ -3910,8 +4022,10 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
   const update = (
     metrics: SportFrameMetrics,
     derived: DerivedAnthropometry,
-    selectedJoint: { id: JointId; side: JointSide } | null
+    selectedJoint: { id: JointId; side: JointSide } | null,
+    bodyLayer: BodyLayerMode = 'ecorche'
   ) => {
+    activeLayerMode = bodyLayer;
     const pose = metrics.pose;
     const p = metrics.phase01;
     const th = p * Math.PI * 2;
@@ -4622,6 +4736,22 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
     // Re-sync world matrices after all IK & floor adjustments
     root.updateMatrixWorld(true);
 
+    // Sync Blender Photorealistic Human SkinnedMesh & 3-Layer Visibility (`skin` / `ecorche` / `skeleton`)
+    applyLayerVisibility(bodyLayer, isFemale);
+    if (humanSkinRig) {
+      const pinHumanToFloor =
+        !isSwimSport && metrics.sportId !== 'cycling' && metrics.sportId !== 'rowing';
+      const targetMinSoleY = Math.min(leftSoleWorld.y, rightSoleWorld.y);
+      humanSkinRig.syncFromProcedural(
+        sourcePivots,
+        derived,
+        pose.leftHandGrip,
+        pose.rightHandGrip,
+        targetMinSoleY,
+        pinHumanToFloor
+      );
+    }
+
     // Update ground-contact shadow blobs directly from each foot's true lowest vertex!
     const showShadows =
       !isSwimSport &&
@@ -4949,6 +5079,7 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
   };
 
   const dispose = () => {
+    humanSkinRig?.dispose();
     eyeTex.dispose();
     hairTex.dispose();
     padelFaceTex.dispose();
@@ -4956,5 +5087,5 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
     for (const m of materials) m.dispose();
   };
 
-  return { root, pickables, update, dispose };
+  return { root, pickables, attachHumanGlb, update, dispose };
 }

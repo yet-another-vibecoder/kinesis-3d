@@ -1,6 +1,7 @@
 export type Lang = 'ru' | 'en';
 export type Sex = 'male' | 'female';
 export type ViewMode = 'whole-body' | 'knee' | 'shoulder';
+export type BodyLayerMode = 'skin' | 'ecorche' | 'skeleton';
 export type LoadLevel = 'low' | 'moderate' | 'high';
 
 export const JOINT_IDS = [
