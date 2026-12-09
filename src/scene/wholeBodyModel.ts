@@ -26,6 +26,7 @@ import {
   createSculptedLongBone,
   type LoftSample,
 } from './anatomyGeo.ts';
+import { AnatomyBodyRig } from './anatomyBodyRig.ts';
 import { HumanSkinRig, type ProceduralSourcePivots } from './humanSkinRig.ts';
 import type { ProceduralTextureSet } from './textures.ts';
 
@@ -51,6 +52,8 @@ export interface WholeBodyRig {
   root: THREE.Group;
   pickables: THREE.Object3D[];
   attachHumanGlb: (gltf: GLTF) => void;
+  attachSkeletonGlb: (gltf: GLTF) => void;
+  attachMusclesGlb: (gltf: GLTF) => void;
   update: (
     metrics: SportFrameMetrics,
     derived: DerivedAnthropometry,
@@ -2302,11 +2305,13 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
     }
   });
 
-  // Blender Photorealistic SkinnedMesh Human Layer (attached asynchronously once GLB loads)
+  // Blender Photorealistic SkinnedMesh Human + Full-Body MRI Skeleton & Muscles Layers!
   let humanSkinRig: HumanSkinRig | null = null;
+  const anatomyBodyRig = new AnatomyBodyRig(textures);
+  root.add(anatomyBodyRig.group);
   let activeLayerMode: BodyLayerMode = 'skin';
   let lastAppliedLayerMode: BodyLayerMode | null = null;
-  let lastAppliedHasGlb = false;
+  let lastAppliedAssetMask = -1;
 
   const sourcePivots: ProceduralSourcePivots = {
     root,
@@ -2334,46 +2339,70 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
 
   const applyLayerVisibility = (layer: BodyLayerMode, isFemale: boolean) => {
     activeLayerMode = layer;
-    const hasGlb = humanSkinRig !== null;
-    const showBones = layer === 'ecorche' || layer === 'skeleton' || !hasGlb;
-    const showSoft = layer === 'ecorche' || (layer === 'skin' && !hasGlb);
+    const hasSkin = humanSkinRig !== null;
+    const hasSkel = anatomyBodyRig.hasSkeleton();
+    const hasMusc = anatomyBodyRig.hasMuscles();
+    const assetMask = (hasSkin ? 1 : 0) | (hasSkel ? 2 : 0) | (hasMusc ? 4 : 0);
 
-    if (lastAppliedLayerMode !== layer || lastAppliedHasGlb !== hasGlb) {
+    // Hide procedural fallback bones/muscles cleanly the instant their Blender MRI GLB replacements are ready!
+    const useProcBones =
+      (layer === 'skin' && !hasSkin) ||
+      (layer === 'skeleton' && !hasSkel) ||
+      (layer === 'ecorche' && !hasSkel);
+    const useProcSoft =
+      (layer === 'skin' && !hasSkin) ||
+      (layer === 'ecorche' && !hasMusc);
+
+    if (lastAppliedLayerMode !== layer || lastAppliedAssetMask !== assetMask) {
       lastAppliedLayerMode = layer;
-      lastAppliedHasGlb = hasGlb;
+      lastAppliedAssetMask = assetMask;
 
       for (let i = 0; i < proceduralBoneMeshes.length; i += 1) {
-        proceduralBoneMeshes[i].visible = showBones;
+        proceduralBoneMeshes[i].visible = useProcBones;
       }
       for (let i = 0; i < proceduralSoftMeshes.length; i += 1) {
-        proceduralSoftMeshes[i].visible = showSoft;
+        proceduralSoftMeshes[i].visible = useProcSoft;
       }
       if (humanSkinRig) {
-        humanSkinRig.group.visible = true;
+        // Show Blender Skin exclusively in `skin` mode (or as subtle ghost ONLY if Blender anatomy isn't loaded yet)
+        const showSkinObj = layer === 'skin' || (layer === 'ecorche' && !hasMusc) || (layer === 'skeleton' && !hasSkel);
+        humanSkinRig.group.visible = showSkinObj;
         humanSkinRig.setLayerMode(layer);
       }
+      anatomyBodyRig.setLayerMode(layer);
 
-      const skinActive = layer === 'skin' && hasGlb;
+      const skinActive = layer === 'skin' && hasSkin;
+      const blenderMuscActive = layer === 'ecorche' && hasMusc;
       for (let i = 0; i < indicators.length; i += 1) {
         const ind = indicators[i];
-        ind.coreMesh.visible = !skinActive;
-        ind.ringMesh.scale.setScalar(skinActive ? 1.55 : 1.0);
-        ind.ringMat.opacity = skinActive ? 0.68 : 0.92;
+        ind.coreMesh.visible = !skinActive && !blenderMuscActive;
+        ind.ringMesh.scale.setScalar(skinActive ? 1.55 : blenderMuscActive ? 1.38 : 1.0);
+        ind.ringMat.opacity = skinActive ? 0.68 : blenderMuscActive ? 0.78 : 0.92;
       }
     }
 
     // Respect sex-specific procedural meshes ONLY when procedural soft layer is active!
-    hairMesh.visible = showSoft && !isFemale;
-    femaleHairGroup.visible = showSoft && isFemale;
-    femaleChestGroup.visible = showSoft && isFemale;
-    skullMesh.visible = layer === 'skeleton';
+    hairMesh.visible = useProcSoft && !isFemale;
+    femaleHairGroup.visible = useProcSoft && isFemale;
+    femaleChestGroup.visible = useProcSoft && isFemale;
+    skullMesh.visible = layer === 'skeleton' && !hasSkel;
   };
 
   const attachHumanGlb = (gltf: GLTF) => {
     if (humanSkinRig) return;
     humanSkinRig = new HumanSkinRig(gltf);
     root.add(humanSkinRig.group);
-    lastAppliedHasGlb = false; // trigger immediate visibility sync on next update!
+    lastAppliedAssetMask = -1;
+  };
+
+  const attachSkeletonGlb = (gltf: GLTF) => {
+    anatomyBodyRig.attachSkeletonGlb(gltf);
+    lastAppliedAssetMask = -1;
+  };
+
+  const attachMusclesGlb = (gltf: GLTF) => {
+    anatomyBodyRig.attachMusclesGlb(gltf);
+    lastAppliedAssetMask = -1;
   };
 
   // Dynamic Ground Contact Shadows under Left & Right feet + Subtle GRF Pedestal Ring
@@ -3844,7 +3873,9 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
 
     // Distinct Male vs Female cranial & chest morphology
     headMesh.scale.set(isFemale ? 0.94 : 1.0, isFemale ? 0.97 : 1.0, isFemale ? 0.95 : 1.0);
-    const showProcSoft = activeLayerMode === 'ecorche' || (activeLayerMode === 'skin' && !humanSkinRig);
+    const showProcSoft =
+      (activeLayerMode === 'skin' && !humanSkinRig) ||
+      (activeLayerMode === 'ecorche' && !anatomyBodyRig.hasMuscles());
     hairMesh.visible = showProcSoft && !isFemale;
     femaleHairGroup.visible = showProcSoft && isFemale;
     femaleChestGroup.visible = showProcSoft && isFemale;
@@ -4738,10 +4769,10 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
 
     // Sync Blender Photorealistic Human SkinnedMesh & 3-Layer Visibility (`skin` / `ecorche` / `skeleton`)
     applyLayerVisibility(bodyLayer, isFemale);
-    if (humanSkinRig) {
-      const pinHumanToFloor =
-        !isSwimSport && metrics.sportId !== 'cycling' && metrics.sportId !== 'rowing';
-      const targetMinSoleY = Math.min(leftSoleWorld.y, rightSoleWorld.y);
+    const pinHumanToFloor =
+      !isSwimSport && metrics.sportId !== 'cycling' && metrics.sportId !== 'rowing';
+    const targetMinSoleY = Math.min(leftSoleWorld.y, rightSoleWorld.y);
+    if (humanSkinRig && humanSkinRig.group.visible) {
       humanSkinRig.syncFromProcedural(
         sourcePivots,
         derived,
@@ -4804,6 +4835,23 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
     updateMuscleGroup(torsoMuscles, torsoMvc, muscleVol);
     updateMuscleGroup(shoulderMuscles, shoulderMvc, muscleVol);
     updateMuscleGroup(calfMuscles, calfMvc, muscleVol);
+
+    // Drive real Blender Z-Anatomy MRI Skeleton & Superficial Musculature with live % MVC colors!
+    if (bodyLayer === 'ecorche' || bodyLayer === 'skeleton') {
+      anatomyBodyRig.syncFromProcedural(
+        sourcePivots,
+        derived,
+        {
+          torso: torsoMvc,
+          shoulderArm: shoulderMvc,
+          quads: quadMvc,
+          hamGlute: hamMvc,
+          calves: calfMvc,
+        },
+        targetMinSoleY,
+        pinHumanToFloor
+      );
+    }
 
     // 3b. Dynamic bone-locked Neck & Trapezius Straps
     for (let i = 0; i < dynamicNeckStraps.length; i += 1) {
@@ -5080,6 +5128,7 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
 
   const dispose = () => {
     humanSkinRig?.dispose();
+    anatomyBodyRig.dispose();
     eyeTex.dispose();
     hairTex.dispose();
     padelFaceTex.dispose();
@@ -5087,5 +5136,5 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
     for (const m of materials) m.dispose();
   };
 
-  return { root, pickables, attachHumanGlb, update, dispose };
+  return { root, pickables, attachHumanGlb, attachSkeletonGlb, attachMusclesGlb, update, dispose };
 }

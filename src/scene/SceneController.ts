@@ -332,26 +332,34 @@ export class SceneController {
     this.wholeBodyRig = createWholeBodyRig(this.textures);
     this.scene.add(this.wholeBodyRig.root);
 
-    // Load Blender-sculpted Photorealistic Human & Real Z-Anatomy MRI Joint GLBs asynchronously!
+    // Load Blender-sculpted Photorealistic Human & Real Z-Anatomy MRI Skeleton/Muscles/Joint GLBs asynchronously!
     void loadKinesisGlbAssets((key, gltf) => {
       if (this.disposed) return;
       if (key === 'athlete') {
         this.wholeBodyRig.attachHumanGlb(gltf);
-        if (this.latestState && this.mode === 'whole-body') {
-          const m = this.lastRenderedSportMetrics ?? this.latestState.sportMetrics;
-          this.wholeBodyRig.update(
-            m,
-            this.latestState.derivedAnthro,
-            this.latestState.selectedJoint,
-            this.latestState.bodyLayer ?? 'skin'
-          );
-        }
+      } else if (key === 'skeleton') {
+        this.wholeBodyRig.attachSkeletonGlb(gltf);
+      } else if (key === 'muscles') {
+        this.wholeBodyRig.attachMusclesGlb(gltf);
       } else if (key === 'knee') {
         this.loadedKneeGlb = gltf;
         if (this.kneeRig) this.kneeRig.attachMedicalGlb(gltf);
       } else if (key === 'shoulder') {
         this.loadedShoulderGlb = gltf;
         if (this.shoulderRig) this.shoulderRig.attachMedicalGlb(gltf);
+      }
+      if (
+        (key === 'athlete' || key === 'skeleton' || key === 'muscles') &&
+        this.latestState &&
+        this.mode === 'whole-body'
+      ) {
+        const m = this.lastRenderedSportMetrics ?? this.latestState.sportMetrics;
+        this.wholeBodyRig.update(
+          m,
+          this.latestState.derivedAnthro,
+          this.latestState.selectedJoint,
+          this.latestState.bodyLayer ?? 'skin'
+        );
       }
       this.requestRender();
     });
