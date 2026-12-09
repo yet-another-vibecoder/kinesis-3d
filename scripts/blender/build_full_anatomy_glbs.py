@@ -292,10 +292,16 @@ def build_anatomy_armature(z_min, scale, lm):
         Vector((0.5 * (hum_r_min.x + uln_r_mean.x), 0.5 * (hum_r_min.y + hum_r_max.y), hum_r_min.z + 0.014)),
     )
     wr_l, wr_r = sym_joint(
-        Vector((0.5 * (rad_l_max.x + uln_l_mean.x), rad_l_min.y + 0.025, rad_l_min.z)),
-        Vector((0.5 * (rad_r_min.x + uln_r_mean.x), rad_r_min.y + 0.025, rad_r_min.z)),
+        Vector((0.5 * (rad_l_max.x + uln_l_mean.x), 0.5 * (pt(lm["Radius.l"][2]).y + uln_l_mean.y), rad_l_min.z)),
+        Vector((0.5 * (rad_r_min.x + uln_r_mean.x), 0.5 * (pt(lm["Radius.r"][2]).y + uln_r_mean.y), rad_r_min.z)),
     )
-    mc3_l, mc3_r = sym_joint(pt(lm["Third metacarpal bone.l"][0]), pt(lm["Third metacarpal bone.r"][0]))
+    # Use metacarpal centerline X/Y (mean [2]) & distal knuckle Z (min [0][2]) -> zero 24-deg forward hand tilt!
+    mc3_l_mean, mc3_l_min = pt(lm["Third metacarpal bone.l"][2]), pt(lm["Third metacarpal bone.l"][0])
+    mc3_r_mean, mc3_r_min = pt(lm["Third metacarpal bone.r"][2]), pt(lm["Third metacarpal bone.r"][0])
+    mc3_l, mc3_r = sym_joint(
+        Vector((mc3_l_mean.x, mc3_l_mean.y, mc3_l_min.z)),
+        Vector((mc3_r_mean.x, mc3_r_mean.y, mc3_r_min.z)),
+    )
     mc1_l, mc1_r = sym_joint(pt(lm["First metacarpal bone.l"][2]), pt(lm["First metacarpal bone.r"][2]))
     mc5_l, mc5_r = sym_joint(pt(lm["Fifth metacarpal bone.l"][2]), pt(lm["Fifth metacarpal bone.r"][2]))
 
@@ -371,20 +377,26 @@ def build_anatomy_armature(z_min, scale, lm):
     def limb_q(bn, rest_d=(0, -1, 0)):
         return swing_quat_three(rest_d, (bl_to_three_vec(b_tails[bn]) - bl_to_three_vec(b_heads[bn])).normalized())
 
-    def hand_q(side_c):
-        wr = bl_to_three_vec(b_heads[f"hand_{side_c}"])
-        tip = bl_to_three_vec(b_tails[f"hand_{side_c}"])
-        idx = bl_to_three_vec(mc1_l if side_c == "l" else mc1_r)
-        pnk = bl_to_three_vec(mc5_l if side_c == "l" else mc5_r)
-        y_up = -(tip - wr).normalized()
-        # Match wholeBodyModel.ts exact hand basis (+X radial on L, +X ulnar on R -> +Z forward palm!)
-        x_raw = (idx - pnk) if side_c == "l" else (pnk - idx)
-        x_axis = (x_raw - y_up * x_raw.dot(y_up)).normalized()
+    def make_arm_frame_q(y_down_vec, x_raw_vec):
+        y_up = -y_down_vec.normalized()
+        x_axis = (x_raw_vec - y_up * x_raw_vec.dot(y_up)).normalized()
         z_palm = x_axis.cross(y_up).normalized()
         x_axis = y_up.cross(z_palm).normalized()
         m3 = Matrix(((x_axis.x, y_up.x, z_palm.x), (x_axis.y, y_up.y, z_palm.y), (x_axis.z, y_up.z, z_palm.z)))
         q = m3.to_quaternion()
         return [float(q.x), float(q.y), float(q.z), float(q.w)]
+
+    def forearm_q(side_c):
+        elb = bl_to_three_vec(b_heads[f"lowerarm_{side_c}"])
+        wr = bl_to_three_vec(b_heads[f"hand_{side_c}"])
+        idx = bl_to_three_vec(mc1_l if side_c == "l" else mc1_r)
+        pnk = bl_to_three_vec(mc5_l if side_c == "l" else mc5_r)
+        x_raw = (idx - pnk) if side_c == "l" else (pnk - idx)
+        return make_arm_frame_q(wr - elb, x_raw)
+
+    def hand_q(side_c):
+        # Match forearm rest axis so Z-Anatomy's naturally ergonomic hand never hyperextends +22 deg backward!
+        return forearm_q(side_c)
 
     def foot_q(side_c):
         ank = bl_to_three_vec(b_heads[f"foot_{side_c}"])
@@ -413,10 +425,11 @@ def build_anatomy_armature(z_min, scale, lm):
             "clavicle_r": [0.0, 0.0, 0.0, 1.0],
             "upperarm_l": limb_q("upperarm_l"),
             "upperarm_r": limb_q("upperarm_r"),
-            "lowerarm_l": hand_q("l"),
-            "lowerarm_r": hand_q("r"),
-            "hand_l": hand_q("l"),
-            "hand_r": hand_q("r"),
+            "lowerarm_l": forearm_q("l"),
+            "lowerarm_r": forearm_q("r"),
+            # Z-Anatomy hand is already in true 0-deg neutral wrist posture relative to forearm -> zero 24-deg snapback!
+            "hand_l": forearm_q("l"),
+            "hand_r": forearm_q("r"),
             "thigh_l": limb_q("thigh_l"),
             "thigh_r": limb_q("thigh_r"),
             "calf_l": limb_q("calf_l"),

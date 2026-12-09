@@ -43,6 +43,8 @@ export interface ProceduralSourcePivots {
 interface FingerBoneRef {
   bone: THREE.Bone;
   restLocalQ: THREE.Quaternion;
+  /** Exact anatomical palmar flexion hinge axis in bone-local space (guaranteed inward curl!) */
+  hingeLocal: THREE.Vector3;
   isThumb: boolean;
   side: 'l' | 'r';
   curlScale: number;
@@ -119,8 +121,6 @@ export class HumanSkinRig {
   private readonly vFootR = new THREE.Vector3();
   private readonly vBallL = new THREE.Vector3();
   private readonly vBallR = new THREE.Vector3();
-  private readonly curlAxisX = new THREE.Vector3(1, 0, 0);
-  private readonly curlAxisZ = new THREE.Vector3(0, 0, 1);
 
   private currentLayer: BodyLayerMode = 'skin';
 
@@ -320,8 +320,30 @@ export class HumanSkinRig {
       }
     }
 
-    // Collect 30 finger bones for smooth athletic grip / open-palm articulation
+    // Compute mathematically exact bone-local palmar flexion hinge axes (`fingerDir × palmNormal`)
+    // for all 30 finger & thumb bones so grips ALWAYS curl straight into the palm (NEVER backward!).
+    const handPalmW: Record<'l' | 'r', THREE.Vector3> = {
+      l: new THREE.Vector3(0, 0, 1),
+      r: new THREE.Vector3(0, 0, 1),
+    };
+    const handInwardW: Record<'l' | 'r', THREE.Vector3> = {
+      l: new THREE.Vector3(-1, 0, 0),
+      r: new THREE.Vector3(1, 0, 0),
+    };
+    for (const sc of ['l', 'r'] as const) {
+      const arr = this.restMeta.anatRestQ[`hand_${sc}`];
+      if (arr && arr.length === 4) {
+        qAnat.set(arr[0], arr[1], arr[2], arr[3]).normalize();
+        handPalmW[sc].set(0, 0, 1).applyQuaternion(qAnat).normalize();
+        // Toward pinky/ulnar side across the palm (-X on L, +X on R in wholeBodyModel hand basis!)
+        handInwardW[sc].set(sc === 'l' ? -1 : 1, 0, 0).applyQuaternion(qAnat).normalize();
+      }
+    }
+
     const fingerPrefixes = ['index', 'middle', 'ring', 'pinky', 'thumb'];
+    const qBoneRestInv = new THREE.Quaternion();
+    const vHingeW = new THREE.Vector3();
+    const vTargetW = new THREE.Vector3();
     for (const [bName, bone] of this.bones.entries()) {
       const matched = fingerPrefixes.find((p) => bName.startsWith(p + '_'));
       if (!matched) continue;
@@ -329,10 +351,57 @@ export class HumanSkinRig {
       const side: 'l' | 'r' = bName.endsWith('_l') ? 'l' : 'r';
       const isSeg1 = bName.includes('_01_');
       const isSeg2 = bName.includes('_02_');
-      const curlScale = isThumb ? (isSeg1 ? 0.45 : 0.65) : isSeg1 ? 0.92 : isSeg2 ? 1.05 : 0.78;
+      const curlScale = isThumb
+        ? isSeg1
+          ? 0.42
+          : isSeg2
+            ? 0.58
+            : 0.48
+        : isSeg1
+          ? 0.88
+          : isSeg2
+            ? 1.04
+            : 0.72;
+
+      // Determine true world direction of this phalanx in rest pose (bone -> child, or parent -> bone for distal _03)
+      bone.getWorldPosition(vBoneA);
+      const nextName = isSeg1
+        ? `${matched}_02_${side}`
+        : isSeg2
+          ? `${matched}_03_${side}`
+          : null;
+      const nextBone = nextName ? this.bones.get(nextName) : undefined;
+      if (nextBone) {
+        nextBone.getWorldPosition(vBoneB);
+        vDir.subVectors(vBoneB, vBoneA);
+      } else if (bone.parent) {
+        bone.parent.getWorldPosition(vBoneB);
+        vDir.subVectors(vBoneA, vBoneB);
+      } else {
+        vDir.set(0, -1, 0);
+      }
+      if (vDir.lengthSq() < 1e-8) vDir.set(0, -1, 0);
+      vDir.normalize();
+
+      // Right-hand rule around (vDir × vTarget) rotates +vDir directly toward +vTarget (palmar flexion!)
+      if (isThumb) {
+        vTargetW.copy(handPalmW[side]).multiplyScalar(0.58).addScaledVector(handInwardW[side], 0.81).normalize();
+      } else {
+        vTargetW.copy(handPalmW[side]);
+      }
+      vHingeW.crossVectors(vDir, vTargetW);
+      if (vHingeW.lengthSq() < 1e-6) {
+        vHingeW.set(0, 0, 1);
+      }
+      vHingeW.normalize();
+
+      bone.getWorldQuaternion(qBoneRestInv).invert();
+      const hingeLocal = vHingeW.clone().applyQuaternion(qBoneRestInv).normalize();
+
       this.fingerBones.push({
         bone,
         restLocalQ: bone.quaternion.clone(),
+        hingeLocal,
         isThumb,
         side,
         curlScale,
@@ -471,7 +540,8 @@ export class HumanSkinRig {
       setBoneFromQ(clavN, getRootLocalQ(clavSrc, this.qSrcW));
       setBoneFromQ(upN, getRootLocalQ(shSrc, this.qSrcW));
 
-      // Distribute forearm axial pronation smoothly: 50% on lowerarm, 50% carried cleanly into hand!
+      // Forearm carries ~90% of axial pronation (clamped smoothly only past 105° from rest)
+      // so the WRIST joint has near-zero twist discontinuity AND the elbow never pinches!
       const loBone = this.bones.get(loN);
       const loSwingOff = this.lowerSwingOffsets.get(loN);
       const loHandOff = this.bindOffsets.get(loN);
@@ -480,11 +550,14 @@ export class HumanSkinRig {
         const qNoTwistW = this.qSrcAux.copy(this.qSrcW).multiply(loSwingOff);
         getRootLocalQ(twistSrc, this.qSrcW);
         const qFullTwistW = this.qBoneW.copy(this.qSrcW).multiply(loHandOff);
-        // Shortest-hemisphere blend eliminates 180-deg flip & elbow/wrist candy-wrapper pinch!
         if (qNoTwistW.dot(qFullTwistW) < 0) {
           qFullTwistW.set(-qFullTwistW.x, -qFullTwistW.y, -qFullTwistW.z, -qFullTwistW.w);
         }
-        qNoTwistW.slerp(qFullTwistW, 0.52);
+        const dotClamped = Math.min(1, Math.max(-1, qNoTwistW.dot(qFullTwistW)));
+        const relAngle = 2 * Math.acos(dotClamped);
+        // Carry full anatomical forearm pronation smoothly up to ~95 deg; softly damp only extreme outlier twists!
+        const blendT = relAngle > 1.65 ? Math.max(0.74, 1.55 / relAngle) : 0.94;
+        qNoTwistW.slerp(qFullTwistW, blendT);
         if (loBone.parent) {
           loBone.parent.updateWorldMatrix(true, false);
           loBone.parent.getWorldQuaternion(this.qParentW).premultiply(this.qRootInv).invert();
@@ -526,18 +599,14 @@ export class HumanSkinRig {
     setBoneFromQ('calf_r', getRootLocalQ(src.rightKneePivot, this.qSrcW));
     setBoneFromQ('foot_r', getRootLocalQ(src.rightAnklePivot, this.qSrcW));
 
-    // 4. Articulated 30-bone finger curl (racket/club/barbell/hood grips vs open swimming/volleyball palm!)
+    // 4. Anatomically exact palmar finger & thumb curl around `hingeLocal` (guaranteed inward into palm!)
     const gL = Math.max(0, Math.min(1, leftHandGrip));
     const gR = Math.max(0, Math.min(1, rightHandGrip));
     for (let i = 0; i < this.fingerBones.length; i += 1) {
       const fb = this.fingerBones[i];
       const g = fb.side === 'l' ? gL : gR;
-      const angle = g * 1.18 * fb.curlScale;
-      if (fb.isThumb) {
-        this.qCurl.setFromAxisAngle(this.curlAxisZ, (fb.side === 'l' ? 1 : -1) * angle * 0.72);
-      } else {
-        this.qCurl.setFromAxisAngle(this.curlAxisX, angle);
-      }
+      const angle = g * (fb.isThumb ? 0.92 : 1.15) * fb.curlScale;
+      this.qCurl.setFromAxisAngle(fb.hingeLocal, angle);
       fb.bone.quaternion.copy(fb.restLocalQ).multiply(this.qCurl);
     }
 

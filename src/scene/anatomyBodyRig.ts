@@ -359,7 +359,10 @@ export class AnatomyBodyRig {
         if (qNoTwistW.dot(qFullW) < 0) {
           qFullW.set(-qFullW.x, -qFullW.y, -qFullW.z, -qFullW.w);
         }
-        qNoTwistW.slerp(qFullW, 0.55);
+        const dotClamped = Math.min(1, Math.max(-1, qNoTwistW.dot(qFullW)));
+        const relAngle = 2 * Math.acos(dotClamped);
+        const blendT = relAngle > 1.75 ? Math.max(0.78, 1.65 / relAngle) : 0.96;
+        qNoTwistW.slerp(qFullW, blendT);
         if (loBone.parent) {
           loBone.parent.updateWorldMatrix(true, false);
           loBone.parent.getWorldQuaternion(this.qParentW).premultiply(this.qRootInv).invert();

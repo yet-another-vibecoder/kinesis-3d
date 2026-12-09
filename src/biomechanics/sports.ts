@@ -2015,12 +2015,21 @@ export function evaluateSportPose(
     case 'football': {
       const pose = sampleCyclicKeyframes(FOOTBALL_KEYS, p);
       FOOTBALL_TECH_TRACK(pose, p);
+      // Natural inward-facing athletic palms (neutral mid-pronation ~82 deg, NOT waiter-tray palms up!)
+      pose.leftForearmTwist = -82 * DEG;
+      pose.rightForearmTwist = 82 * DEG;
+      pose.leftWristFlex = 5 * DEG;
+      pose.rightWristFlex = 5 * DEG;
+      pose.leftHandGrip = Math.max(pose.leftHandGrip, 0.42);
+      pose.rightHandGrip = Math.max(pose.rightHandGrip, 0.46);
       return pose;
     }
     case 'basketball': {
       const pose = sampleCyclicKeyframes(BASKETBALL_KEYS, p);
       BASKETBALL_ARM_TRACK(pose, p);
       BASKETBALL_LEG_TRACK(pose, p);
+      // Authentic guide hand: left palm faces INWARD cradling the side of the basketball!
+      pose.leftForearmTwist = -78 * DEG;
       // True ballistic open-flight interval [.37, .59] at naturalHz = 0.50 -> 0.44s flight (0.237m gravity apex!)
       if (p > 0.37 && p < 0.59) {
         const u = (p - 0.37) / (0.59 - 0.37);
@@ -2035,12 +2044,18 @@ export function evaluateSportPose(
       // Monotone periodic timing warp giving exact 5x whip slope right through .54 contact (~18.1 m/s!)
       const authoredP = wrap01(p + TENNIS_PHASE_DELTA(p));
       const pose = sampleCyclicKeyframes(TENNIS_KEYS, authoredP);
+      // Non-dominant left balance arm in natural neutral inward pronation (zero palm-up waiter wrist!)
+      pose.leftForearmTwist = -82 * DEG;
+      pose.leftWristFlex = 4 * DEG;
       pose.propProgress = p;
       return pose;
     }
     case 'padel': {
       const pose = sampleCyclicKeyframes(PADEL_KEYS, p);
       PADEL_TECH_TRACK(pose, p);
+      // Non-dominant left balance arm in natural neutral inward pronation!
+      pose.leftForearmTwist = -82 * DEG;
+      pose.leftWristFlex = 4 * DEG;
       return pose;
     }
     case 'golf': {
@@ -2072,6 +2087,13 @@ export function evaluateSportPose(
       pose.rightAnkleDorsi = RUN_ANKLE_TRACK(uR) * DEG;
       pose.rightShoulderPitch = RUN_SH_PITCH_TRACK(uR) * DEG;
       pose.rightElbowFlex = RUN_ELBOW_TRACK(uR) * DEG;
+      // Classic sprint/distance running mechanics: thumbs UP, palms facing INWARD, relaxed semi-closed hands!
+      pose.leftForearmTwist = -86 * DEG;
+      pose.rightForearmTwist = 86 * DEG;
+      pose.leftWristFlex = 4 * DEG;
+      pose.rightWristFlex = 4 * DEG;
+      pose.leftHandGrip = 0.52;
+      pose.rightHandGrip = 0.52;
       // Support intervals [0, .20] and [.50, .70]; ballistic flight in (.20, .50) and (.70, 1.00)
       const hz = SPORT_CONFIGS.running.naturalHz;
       if (p > 0.20 && p < 0.50) {
@@ -2096,6 +2118,9 @@ export function evaluateSportPose(
       const pose = sampleCyclicKeyframes(VOLLEYBALL_KEYS, p);
       VOLLEYBALL_UPPER_TRACK(pose, p);
       VOLLEYBALL_LEG_TRACK(pose, p);
+      // Natural inward-facing left balance/aim hand (zero palm-up waiter wrist!)
+      pose.leftForearmTwist = -78 * DEG;
+      pose.leftWristFlex = 4 * DEG;
       // True ballistic flight [.39, .69] at 0.52 Hz (0.577 s flight -> ~0.41 m apex!)
       if (p > 0.39 && p < 0.69) {
         const u = (p - 0.39) / 0.30;

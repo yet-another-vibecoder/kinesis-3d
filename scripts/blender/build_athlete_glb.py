@@ -840,20 +840,30 @@ def main():
     def limb_anat_q(bname, rest_dir=(0, -1, 0)):
         return swing_quat_three(rest_dir, (bl_to_three_vec(bone_tails[bname]) - bl_to_three_vec(bone_heads[bname])).normalized())
 
-    def hand_anat_q(side_char):
-        wr = bl_to_three_vec(bone_heads[f"hand_{side_char}"])
-        idx_k = bl_to_three_vec(bone_heads[f"index_01_{side_char}"])
-        mid_k = bl_to_three_vec(bone_heads[f"middle_01_{side_char}"])
-        pnk_k = bl_to_three_vec(bone_heads[f"pinky_01_{side_char}"])
-        y_down = (mid_k - wr).normalized()
-        y_up = -y_down
-        x_raw = (idx_k - pnk_k) if side_char == "l" else (pnk_k - idx_k)
-        x_axis = (x_raw - y_up * x_raw.dot(y_up)).normalized()
+    def make_arm_frame_q(y_down_vec, x_raw_vec):
+        y_up = -y_down_vec.normalized()
+        x_axis = (x_raw_vec - y_up * x_raw_vec.dot(y_up)).normalized()
         z_palm = x_axis.cross(y_up).normalized()
         x_axis = y_up.cross(z_palm).normalized()
         m3 = Matrix(((x_axis.x, y_up.x, z_palm.x), (x_axis.y, y_up.y, z_palm.y), (x_axis.z, y_up.z, z_palm.z)))
         q = m3.to_quaternion()
         return [float(q.x), float(q.y), float(q.z), float(q.w)]
+
+    def forearm_anat_q(side_char):
+        elb = bl_to_three_vec(bone_heads[f"lowerarm_{side_char}"])
+        wr = bl_to_three_vec(bone_heads[f"hand_{side_char}"])
+        idx_k = bl_to_three_vec(bone_heads[f"index_01_{side_char}"])
+        pnk_k = bl_to_three_vec(bone_heads[f"pinky_01_{side_char}"])
+        x_raw = (idx_k - pnk_k) if side_char == "l" else (pnk_k - idx_k)
+        return make_arm_frame_q(wr - elb, x_raw)
+
+    def hand_anat_q(side_char):
+        wr = bl_to_three_vec(bone_heads[f"hand_{side_char}"])
+        idx_k = bl_to_three_vec(bone_heads[f"index_01_{side_char}"])
+        mid_k = bl_to_three_vec(bone_heads[f"middle_01_{side_char}"])
+        pnk_k = bl_to_three_vec(bone_heads[f"pinky_01_{side_char}"])
+        x_raw = (idx_k - pnk_k) if side_char == "l" else (pnk_k - idx_k)
+        return make_arm_frame_q(mid_k - wr, x_raw)
 
     def foot_anat_q(side_char):
         ank = bl_to_three_vec(bone_heads[f"foot_{side_char}"])
@@ -882,8 +892,8 @@ def main():
             "clavicle_r": [0.0, 0.0, 0.0, 1.0],
             "upperarm_l": limb_anat_q("upperarm_l"),
             "upperarm_r": limb_anat_q("upperarm_r"),
-            "lowerarm_l": hand_anat_q("l"),
-            "lowerarm_r": hand_anat_q("r"),
+            "lowerarm_l": forearm_anat_q("l"),
+            "lowerarm_r": forearm_anat_q("r"),
             "hand_l": hand_anat_q("l"),
             "hand_r": hand_anat_q("r"),
             "thigh_l": limb_anat_q("thigh_l"),
