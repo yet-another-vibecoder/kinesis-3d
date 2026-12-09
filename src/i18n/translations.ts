@@ -60,6 +60,7 @@ export interface TranslationPack {
     peakJoint: string;
     grf: string;
     kneeLoad: string;
+    shoulderLoad: string;
     powerHr: string;
     flexion: string;
     tfjComp: string;
@@ -86,6 +87,13 @@ export interface TranslationPack {
     layerSkin: string;
     layerEcorche: string;
     layerSkeleton: string;
+    focusLabel: string;
+    focusBody: string;
+    focusShoulders: string;
+    focusKnees: string;
+    jointCallouts: string;
+    jumpPeak: string;
+    cycleLoad: string;
   };
   controls: {
     play: string;
@@ -254,6 +262,7 @@ const RU: TranslationPack = {
     peakJoint: 'Пик. сустав',
     grf: 'Реакция опоры',
     kneeLoad: 'Колено',
+    shoulderLoad: 'Плечо',
     powerHr: 'Мощн. / ЧСС',
     flexion: 'Сгибание',
     tfjComp: 'Сжатие ТФС',
@@ -280,6 +289,13 @@ const RU: TranslationPack = {
     layerSkin: 'Кожа',
     layerEcorche: 'Мышцы',
     layerSkeleton: 'Скелет',
+    focusLabel: 'Фокус',
+    focusBody: 'Тело',
+    focusShoulders: 'Плечи',
+    focusKnees: 'Колени',
+    jointCallouts: 'Метки',
+    jumpPeak: 'Пик',
+    cycleLoad: 'Цикл нагрузки',
   },
   controls: {
     play: 'Старт',
@@ -738,7 +754,8 @@ const EN: TranslationPack = {
     hide: 'Hide',
     peakJoint: 'Peak Joint',
     grf: 'GRF',
-    kneeLoad: 'Knee Load',
+    kneeLoad: 'Knee',
+    shoulderLoad: 'Shoulder',
     powerHr: 'Power / HR',
     flexion: 'Flexion',
     tfjComp: 'TFJ Comp.',
@@ -765,6 +782,13 @@ const EN: TranslationPack = {
     layerSkin: 'Skin',
     layerEcorche: 'Muscles',
     layerSkeleton: 'Skeleton',
+    focusLabel: 'Focus',
+    focusBody: 'Body',
+    focusShoulders: 'Shoulders',
+    focusKnees: 'Knees',
+    jointCallouts: 'Tags',
+    jumpPeak: 'Peak',
+    cycleLoad: 'Load Cycle',
   },
   controls: {
     play: 'Play',

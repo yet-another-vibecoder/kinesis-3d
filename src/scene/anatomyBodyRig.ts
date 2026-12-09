@@ -489,6 +489,34 @@ export class AnatomyBodyRig {
     }
   }
 
+  public getHeroJointPositions(out: {
+    leftShoulder: THREE.Vector3;
+    rightShoulder: THREE.Vector3;
+    leftKnee: THREE.Vector3;
+    rightKnee: THREE.Vector3;
+    pelvis: THREE.Vector3;
+  }): boolean {
+    const inst =
+      this.musclesInst && this.musclesInst.scene.visible
+        ? this.musclesInst
+        : this.skeletonInst && this.skeletonInst.scene.visible
+          ? this.skeletonInst
+          : null;
+    if (!inst) return false;
+    const shL = inst.bones.get('upperarm_l');
+    const shR = inst.bones.get('upperarm_r');
+    const knL = inst.bones.get('calf_l');
+    const knR = inst.bones.get('calf_r');
+    const pel = inst.bones.get('pelvis');
+    if (!shL || !shR || !knL || !knR || !pel) return false;
+    shL.getWorldPosition(out.leftShoulder);
+    shR.getWorldPosition(out.rightShoulder);
+    knL.getWorldPosition(out.leftKnee);
+    knR.getWorldPosition(out.rightKnee);
+    pel.getWorldPosition(out.pelvis);
+    return true;
+  }
+
   public dispose(): void {
     this.boneMat?.dispose();
     this.cartMat?.dispose();

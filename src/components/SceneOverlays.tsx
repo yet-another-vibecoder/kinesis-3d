@@ -1,4 +1,4 @@
-import { Boxes, Eye, Layers, PanelRight, RotateCcw } from 'lucide-react';
+import { Boxes, Crosshair, Eye, Layers, PanelRight, RotateCcw, Tag } from 'lucide-react';
 import {
   LOAD_COLOR_HIGH,
   LOAD_COLOR_LOW,
@@ -7,7 +7,7 @@ import {
   LOAD_SYMBOL_LOW,
   LOAD_SYMBOL_MODERATE,
 } from '../biomechanics/loadScale.ts';
-import type { BodyLayerMode, Lang, ViewMode } from '../biomechanics/types.ts';
+import type { BodyLayerMode, CameraFocusTarget, Lang, ViewMode } from '../biomechanics/types.ts';
 import type { TranslationPack } from '../i18n/translations.ts';
 
 interface SceneOverlaysProps {
@@ -188,6 +188,90 @@ export function SceneOverlays({
           </button>
         </div>
       )}
+    </div>
+  );
+}
+
+interface CameraFocusBarProps {
+  t: TranslationPack;
+  cameraFocus: CameraFocusTarget;
+  showJointCallouts: boolean;
+  showLiveJoints: boolean;
+  panelCollapsed: boolean;
+  inspectorOpen: boolean;
+  onCameraFocusChange: (focus: CameraFocusTarget) => void;
+  onToggleJointCallouts: () => void;
+}
+
+export function CameraFocusBar({
+  t,
+  cameraFocus,
+  showJointCallouts,
+  showLiveJoints,
+  panelCollapsed,
+  inspectorOpen,
+  onCameraFocusChange,
+  onToggleJointCallouts,
+}: CameraFocusBarProps) {
+  const focusOpts: { id: CameraFocusTarget; label: string }[] = [
+    { id: 'body', label: t.overlays.focusBody },
+    { id: 'shoulders', label: t.overlays.focusShoulders },
+    { id: 'knees', label: t.overlays.focusKnees },
+  ];
+
+  // Avoid mobile overlap with bottom live-joint inset strip when collapsed
+  const mobileHidden = showLiveJoints && panelCollapsed;
+
+  return (
+    <div
+      className={`pointer-events-none absolute z-20 ${
+        mobileHidden ? 'hidden lg:flex' : 'flex'
+      } ${
+        inspectorOpen
+          ? 'bottom-2.5 right-3 lg:left-[332px] lg:right-[322px] xl:right-[348px] justify-center'
+          : showLiveJoints
+            ? 'bottom-2.5 right-2 lg:left-0 lg:right-[322px] xl:right-[348px] justify-end lg:justify-center'
+            : 'bottom-2.5 inset-x-0 justify-center'
+      }`}
+    >
+      <div className="pointer-events-auto inline-flex items-center gap-1 px-1.5 py-1 rounded-full bg-[#0c1322]/88 backdrop-blur-xl border border-slate-700/70 shadow-[0_6px_24px_rgba(0,0,0,0.48)]">
+        <span className="hidden sm:inline-flex items-center gap-1 pl-1.5 pr-1 text-[10px] font-medium text-slate-400">
+          <Crosshair className="w-3 h-3 text-cyan-400/80" />
+          <span>{t.overlays.focusLabel}</span>
+        </span>
+        <div className="flex items-center gap-0.5">
+          {focusOpts.map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => onCameraFocusChange(opt.id)}
+              className={`px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-medium transition-colors cursor-pointer ${
+                cameraFocus === opt.id
+                  ? 'bg-cyan-500/25 text-cyan-200 border border-cyan-400/55 shadow-sm'
+                  : 'text-slate-400 hover:text-slate-200 border border-transparent'
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+
+        <span className="hidden md:block w-px h-3.5 bg-slate-700/80 mx-0.5" />
+
+        <button
+          type="button"
+          onClick={onToggleJointCallouts}
+          title={t.overlays.jointCallouts}
+          className={`hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-medium border transition-colors cursor-pointer ${
+            showJointCallouts
+              ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/50'
+              : 'text-slate-400 hover:text-slate-200 border-transparent'
+          }`}
+        >
+          <Tag className="w-2.5 h-2.5" />
+          <span>{t.overlays.jointCallouts}</span>
+        </button>
+      </div>
     </div>
   );
 }

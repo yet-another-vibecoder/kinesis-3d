@@ -646,6 +646,27 @@ export class HumanSkinRig {
     this.group.updateMatrixWorld(true);
   }
 
+  public getHeroJointPositions(out: {
+    leftShoulder: THREE.Vector3;
+    rightShoulder: THREE.Vector3;
+    leftKnee: THREE.Vector3;
+    rightKnee: THREE.Vector3;
+    pelvis: THREE.Vector3;
+  }): boolean {
+    const shL = this.bones.get('upperarm_l');
+    const shR = this.bones.get('upperarm_r');
+    const knL = this.bones.get('calf_l');
+    const knR = this.bones.get('calf_r');
+    const pel = this.bones.get('pelvis');
+    if (!shL || !shR || !knL || !knR || !pel) return false;
+    shL.getWorldPosition(out.leftShoulder);
+    shR.getWorldPosition(out.rightShoulder);
+    knL.getWorldPosition(out.leftKnee);
+    knR.getWorldPosition(out.rightKnee);
+    pel.getWorldPosition(out.pelvis);
+    return true;
+  }
+
   public dispose(): void {
     this.glassSkinMat.dispose();
     const seenGeo = new Set<THREE.BufferGeometry>();

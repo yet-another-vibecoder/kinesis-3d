@@ -32,6 +32,8 @@ export function TelemetryHud({
   const peakSymbol = getLoadSymbol(peakJoint.level);
   const kneeJoint = sportMetrics.joints.knee;
   const kneeColor = getLoadColorHex(kneeJoint.level);
+  const shoulderJoint = sportMetrics.joints.shoulder;
+  const shoulderColor = getLoadColorHex(shoulderJoint.level);
   const acl = kneeBio.ligaments.acl;
   const aclColor = getLoadColorHex(acl.level);
   const aclSymbol = getLoadSymbol(acl.level);
@@ -156,11 +158,15 @@ export function TelemetryHud({
 
             <div className="bg-[#0b0f17]/80 rounded-lg px-2.5 py-1.5 border border-slate-800/70">
               <div className="text-[10px] text-slate-400 uppercase tracking-wider">
-                {t.hud.powerHr}
+                {t.hud.shoulderLoad}
               </div>
-              <div className="text-xs font-semibold text-slate-100 mt-0.5">
-                {sportMetrics.powerW} {t.controls.wattUnit}{' '}
-                <span className="text-slate-400">· {sportMetrics.estimatedHrBpm}</span>
+              <div className="text-xs font-semibold mt-0.5 flex items-center gap-1">
+                <span style={{ color: shoulderColor }}>
+                  {getLoadSymbol(shoulderJoint.level)} {shoulderJoint.loadPct}%
+                </span>
+                <span className="text-slate-400 font-normal">
+                  ({shoulderJoint.compressionKn} {t.controls.compUnit})
+                </span>
               </div>
             </div>
           </>

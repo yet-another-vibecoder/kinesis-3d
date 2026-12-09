@@ -48,12 +48,21 @@ interface MuscleGroupRef {
   material: THREE.MeshPhysicalMaterial;
 }
 
+export interface HeroJointWorldPositions {
+  leftShoulder: THREE.Vector3;
+  rightShoulder: THREE.Vector3;
+  leftKnee: THREE.Vector3;
+  rightKnee: THREE.Vector3;
+  pelvis: THREE.Vector3;
+}
+
 export interface WholeBodyRig {
   root: THREE.Group;
   pickables: THREE.Object3D[];
   attachHumanGlb: (gltf: GLTF) => void;
   attachSkeletonGlb: (gltf: GLTF) => void;
   attachMusclesGlb: (gltf: GLTF) => void;
+  getHeroJointWorldPositions: (out: HeroJointWorldPositions) => void;
   update: (
     metrics: SportFrameMetrics,
     derived: DerivedAnthropometry,
@@ -784,9 +793,9 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
     return mesh;
   };
 
-  // Precision Tri-Layer Surgical Joint Indicators (zero 3D force arrows!)
-  const indicatorCoreGeo = trackGeo(new THREE.SphereGeometry(0.022, 18, 16));
-  const indicatorRingGeo = trackGeo(new THREE.TorusGeometry(0.044, 0.0036, 10, 32));
+  // Clean Clinical Thermal Load Hotspots + Invisible Click Hit-Zones (zero awkward floating hoops!)
+  const indicatorCoreGeo = trackGeo(new THREE.SphereGeometry(0.044, 14, 12));
+  const indicatorRingGeo = trackGeo(new THREE.TorusGeometry(0.044, 0.0036, 8, 16));
 
   const createJointIndicator = (
     parent: THREE.Object3D,
@@ -799,46 +808,55 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
     g.position.set(pos[0], pos[1], pos[2]);
     g.scale.setScalar(scale);
 
+    // Invisible raycast hit-sphere (reveals compact cyan focus pin ONLY when clicked/selected)
     const coreMat = trackMat(
       new THREE.MeshPhysicalMaterial({
-        color: 0x22c55e,
-        emissive: 0x22c55e,
-        emissiveIntensity: 0.65,
-        roughness: 0.14,
-        metalness: 0.18,
-        clearcoat: 1.0,
+        color: 0x22d3ee,
+        emissive: 0x22d3ee,
+        emissiveIntensity: 1.1,
+        roughness: 0.16,
+        metalness: 0.1,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        depthTest: false,
       })
     );
     const core = new THREE.Mesh(indicatorCoreGeo, coreMat);
+    core.renderOrder = 22;
     core.userData = { pickType: 'joint', jointId, side };
     pickables.push(core);
     g.add(core);
 
+    // Keep ringMesh permanently hidden (eliminates distracting floating circles around joints)
     const ringMat = trackMat(
       new THREE.MeshBasicMaterial({
         color: 0x22c55e,
         transparent: true,
-        opacity: 0.92,
+        opacity: 0,
+        depthWrite: false,
       })
     );
     const ring = new THREE.Mesh(indicatorRingGeo, ringMat);
-    ring.rotation.x = Math.PI / 2;
-    ring.userData = { pickType: 'joint', jointId, side };
-    pickables.push(ring);
+    ring.visible = false;
     g.add(ring);
 
+    // Soft subdermal thermal stress glow (activates smoothly ONLY on stressed shoulders/knees or selected joint)
     const haloMat = trackMat(
       new THREE.SpriteMaterial({
         map: textures.glowSpriteMap,
         color: 0x22c55e,
         transparent: true,
-        opacity: 0.45,
+        opacity: 0,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
+        depthTest: false,
       })
     );
     const haloSprite = new THREE.Sprite(haloMat);
-    haloSprite.scale.set(0.145, 0.145, 0.145);
+    haloSprite.renderOrder = 18;
+    haloSprite.visible = false;
+    haloSprite.scale.set(0.14, 0.14, 0.14);
     g.add(haloSprite);
 
     parent.add(g);
@@ -2371,13 +2389,10 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
       }
       anatomyBodyRig.setLayerMode(layer);
 
-      const skinActive = layer === 'skin' && hasSkin;
-      const blenderMuscActive = layer === 'ecorche' && hasMusc;
       for (let i = 0; i < indicators.length; i += 1) {
         const ind = indicators[i];
-        ind.coreMesh.visible = !skinActive && !blenderMuscActive;
-        ind.ringMesh.scale.setScalar(skinActive ? 1.55 : blenderMuscActive ? 1.38 : 1.0);
-        ind.ringMat.opacity = skinActive ? 0.68 : blenderMuscActive ? 0.78 : 0.92;
+        ind.coreMesh.visible = true; // invisible raycast hit-sphere unless selected
+        ind.ringMesh.visible = false;
       }
     }
 
@@ -2985,28 +3000,6 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
   propContainers.padel.add(padelTopRail);
 
   // 12. Golf (Tour 460cc Titanium Driver locked in BOTH hands + Golf Ball on Wooden Tee + Turf Pad!)
-  const golfLeadSocket = new THREE.Object3D();
-  const GOLF_RIGHT_HAND_FROM_CLUB = new THREE.Matrix4();
-  {
-    const D = Math.PI / 180;
-    const c52 = Math.cos(52 * D);
-    const s52 = Math.sin(52 * D);
-    // Lead LEFT hand basis: +Y_club points UP along shaft toward butt cap, +Z_club faces target (+X world = back of left hand!)
-    const yL = new THREE.Vector3(-c52, s52, 0);
-    const zL = new THREE.Vector3(0, 0, -1);
-    const xL = new THREE.Vector3().crossVectors(yL, zL);
-    golfLeadSocket.position.set(0, -0.055, 0.030);
-    golfLeadSocket.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(xL, yL, zL));
-    leftArm.handAnchor.add(golfLeadSocket);
-
-    // Trail RIGHT hand basis relative to club: +Y_club = (+c52, +s52, 0) in right hand, +Z_club = (0, 0, +1) (right palm faces target!)
-    const yR = new THREE.Vector3(c52, s52, 0);
-    const zR = new THREE.Vector3(0, 0, 1);
-    const xR = new THREE.Vector3().crossVectors(yR, zR);
-    // M_club_in_R maps club coords -> right hand coords; its transpose maps right hand coords -> club coords!
-    GOLF_RIGHT_HAND_FROM_CLUB.makeBasis(xR, yR, zR).transpose();
-  }
-
   const golfClubGroup = new THREE.Group();
   const golfShaftMat = trackMat(
     new THREE.MeshPhysicalMaterial({ color: 0x334155, metalness: 0.72, roughness: 0.24, clearcoat: 0.6 })
@@ -3218,9 +3211,9 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
   const GLOVE_SOCKET = new THREE.Vector3(0, -0.058, 0.015);
   const CLEAT_SOCKET = new THREE.Vector3(0, -0.03644, 0.10104);
   const FOREFOOT_SOCKET = new THREE.Vector3(0, -0.036, 0.14);
-  const BIKE_HOOD_TANGENT = new THREE.Vector3(0, 0.18, 1).normalize();
-  const BARBELL_PALM_N = new THREE.Vector3(0, -0.8, 0.6).normalize();
-  const ROW_PALM_N = new THREE.Vector3(0, -0.85, -0.52).normalize();
+  const BIKE_HOOD_TANGENT = new THREE.Vector3(0, 0.54, 0.84).normalize();
+  const BARBELL_PALM_N = new THREE.Vector3(0, -0.34, 0.94).normalize();
+  const ROW_PALM_N = new THREE.Vector3(0, -0.96, -0.20).normalize();
   const BBALL_DIR = new THREE.Vector3(0, 0.82, 0.57).normalize();
   const VBALL_DIR = new THREE.Vector3(0, -0.22, 1.0).normalize();
   const PADEL_TARGET_N = new THREE.Vector3(0.05, 0.12, 1.0).normalize();
@@ -3230,9 +3223,6 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
   const GOLF_X0 = new THREE.Vector3().crossVectors(GOLF_Y0, GOLF_Z0).normalize();
   const GOLF_Q_BASE = new THREE.Quaternion().setFromRotationMatrix(
     new THREE.Matrix4().makeBasis(GOLF_X0, GOLF_Y0, GOLF_Z0)
-  );
-  const GOLF_LEAD_HAND_FROM_CLUB = new THREE.Matrix4().makeRotationFromQuaternion(
-    golfLeadSocket.quaternion.clone().invert()
   );
   const GOLF_ARM_V = new THREE.Vector3(0, -0.255, 0.155);
 
@@ -3290,12 +3280,17 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
   const cachedGolfLaunchDir = new THREE.Vector3(1, 0.22, -0.04).normalize();
 
   // Extra scratch math for multi-sport IK & prop solvers (zero GC per frame)
-  const golfClubM4 = new THREE.Matrix4();
-  const golfHandM4 = new THREE.Matrix4();
   const golfQClub = new THREE.Quaternion();
   const golfQSpin = new THREE.Quaternion();
   const golfAxisX = new THREE.Vector3();
-  const golfAxisZ = new THREE.Vector3();
+  const golfClubS = new THREE.Vector3();
+  const golfClubF = new THREE.Vector3();
+  const golfForearmEst = new THREE.Vector3();
+  const golfPalmN = new THREE.Vector3();
+  const golfHDes = new THREE.Vector3();
+  const golfPoleRoot = new THREE.Vector3();
+  const golfCrossTmp = new THREE.Vector3();
+  const golfProjTmp = new THREE.Vector3();
   const golfShL = new THREE.Vector3();
   const golfShR = new THREE.Vector3();
   const golfAuthGrip = new THREE.Vector3();
@@ -3652,7 +3647,7 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
     rightArm.shoulderPivot.getWorldPosition(golfShR);
     golfShR.applyMatrix4(rootInv);
 
-    // 2. Double-pendulum tilted 57-deg swing-plane club orientation Q(p) with radial wrist cock & PGA wrap-around finish!
+    // 2. Double-pendulum tilted 57-deg swing-plane club orientation Q(p) with radial wrist cock, PGA forearm roll & wrap-around finish!
     const armPhiRad = gTrack.armPhiDeg * D;
     const clubPhiRad = gTrack.clubPhiDeg * D;
     const wrapYawRad = gTrack.clubWrapYawDeg * D;
@@ -3661,6 +3656,13 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
     if (Math.abs(wrapYawRad) > 1e-4) {
       footQScratch.setFromAxisAngle(axY, wrapYawRad);
       golfQClub.premultiply(footQScratch);
+    }
+    // Authentic PGA forearm release roll around club's own longitudinal shaft (+Y_club):
+    // exactly 0° at .54 impact (100% square clubface!), smoothly toe-up on backswing & follow-through!
+    const shaftRollRad = Math.atan((clubPhiRad - 4 * D) * 1.15) * (95 / 90);
+    if (Math.abs(shaftRollRad) > 1e-5) {
+      footQScratch.setFromAxisAngle(axY, shaftRollRad);
+      golfQClub.multiply(footQScratch);
     }
 
     if (fitMode) {
@@ -3698,31 +3700,103 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
     }
     const minGripY = 0.0202 - k * minHeadVertY;
 
-    // 3. Build desired root-space hand orientations for BOTH Lead (L) & Trail (R) hands
-    golfClubM4.makeRotationFromQuaternion(golfQClub);
-    const buildClubHandTipQ = (
+    // 3. Build physiologically constrained root-space hand orientations for BOTH Lead (L) & Trail (R) hands
+    //    wrapping cleanly around cylindrical grip shaft (+Y_club) while capping wrist flexion/ulnar bend <= 36°!
+    golfClubS.set(0, 1, 0).applyQuaternion(golfQClub).normalize(); // butt-cap shaft axis
+    golfClubF.set(0, 0, 1).applyQuaternion(golfQClub).normalize(); // clubface normal (perp to shaft)
+    const buildPhysGolfHandTipQ = (
       parent: THREE.Object3D,
-      handFromClub: THREE.Matrix4,
+      sideSign: number,
+      shPosRoot: THREE.Vector3,
+      gripPosRoot: THREE.Vector3,
+      poleParentX: number,
+      poleParentY: number,
+      poleParentZ: number,
       outTipQ: THREE.Quaternion,
       outLinInv: THREE.Matrix3
     ) => {
-      golfHandM4.multiplyMatrices(golfClubM4, handFromClub);
-      golfAxisX.set(golfHandM4.elements[0], golfHandM4.elements[1], golfHandM4.elements[2]).normalize();
-      golfAxisZ.set(golfHandM4.elements[8], golfHandM4.elements[9], golfHandM4.elements[10]).normalize();
       parent.updateWorldMatrix(true, false);
       ikParentToRoot.multiplyMatrices(rootInv, parent.matrixWorld);
       ikLin.setFromMatrix4(ikParentToRoot);
       outLinInv.copy(ikLin).invert();
       ikLinT.copy(ikLin).transpose();
+
+      // Exact 2-bone analytical forearm direction estimate in root space matching solveContact
+      golfPoleRoot.set(poleParentX, poleParentY, poleParentZ).normalize().applyMatrix3(ikLin).normalize();
+      golfForearmEst.subVectors(gripPosRoot, shPosRoot);
+      const rawD = golfForearmEst.length();
+      if (rawD > 1e-4) {
+        const aLen = 0.285 * Math.min(H, 1.15);
+        const bLen = 0.248 * Math.min(H, 1.15);
+        const dClamped = Math.max(Math.abs(aLen - bLen) + 0.01, Math.min(aLen + bLen - 0.005, rawD));
+        golfForearmEst.multiplyScalar(1 / rawD); // unit shoulder -> grip
+        golfProjTmp.copy(golfPoleRoot).addScaledVector(golfForearmEst, -golfPoleRoot.dot(golfForearmEst));
+        if (golfProjTmp.lengthSq() > 1e-8) {
+          golfProjTmp.normalize();
+          const along = (aLen * aLen - bLen * bLen + dClamped * dClamped) / (2 * dClamped);
+          const height = Math.sqrt(Math.max(0, aLen * aLen - along * along));
+          // forearm vector = grip - elbow = (d - along)*u - height*bend
+          golfForearmEst.multiplyScalar(dClamped - along).addScaledVector(golfProjTmp, -height).normalize();
+        }
+      } else {
+        golfForearmEst.set(0, -1, 0);
+      }
+
+      // Ideal opposing palm normal perpendicular to club shaft S (-F for Lead Left, +F for Trail Right)
+      golfPalmN.copy(golfClubF).multiplyScalar(-sideSign);
+      // Keep palm normal strictly perp to shaft S while smoothly capping out-of-plane wrist flexion/extension <= 18°
+      const maxSinFlex = 0.309; // sin(18°)
+      const fDotP = golfForearmEst.dot(golfPalmN);
+      if (Math.abs(fDotP) > maxSinFlex) {
+        // Rotate palmN around shaft S toward the zero-flexion normal N0 = normalize(S x fEst)
+        golfCrossTmp.crossVectors(golfClubS, golfForearmEst);
+        if (golfCrossTmp.lengthSq() > 1e-6) {
+          golfCrossTmp.normalize();
+          if (golfCrossTmp.dot(golfPalmN) < 0) golfCrossTmp.negate();
+          // Solve for minimal rotation angle around S bringing |fEst · palmN| <= maxSinFlex
+          const fPerpLen = Math.sqrt(Math.max(1e-6, 1 - Math.pow(golfForearmEst.dot(golfClubS), 2)));
+          const targetSin = Math.min(1, maxSinFlex / fPerpLen);
+          const curCos = Math.max(-1, Math.min(1, golfPalmN.dot(golfCrossTmp)));
+          const curAngle = Math.acos(curCos);
+          const maxAllowedAngle = Math.asin(targetSin);
+          if (curAngle > maxAllowedAngle && curAngle > 1e-5) {
+            const blend = 1 - maxAllowedAngle / curAngle;
+            golfPalmN.lerp(golfCrossTmp, blend).addScaledVector(golfClubS, -golfPalmN.dot(golfClubS)).normalize();
+          }
+        }
+      }
+
+      // Project forearm into palm plane (perp to palmN) and cock slightly (<= 22°) toward down-shaft (-S)
+      golfHDes.copy(golfForearmEst).addScaledVector(golfPalmN, -golfForearmEst.dot(golfPalmN));
+      if (golfHDes.lengthSq() < 1e-6) {
+        golfHDes.copy(golfClubS).negate();
+      } else {
+        golfHDes.normalize();
+      }
+      // Down-shaft (-S) also lies in palm plane since palmN ⊥ S!
+      golfProjTmp.copy(golfClubS).negate();
+      const cosAng = Math.max(-1, Math.min(1, golfHDes.dot(golfProjTmp)));
+      const angToShaft = Math.acos(cosAng);
+      const maxCockRad = 18 * D;
+      if (angToShaft > 1e-4) {
+        const stepRad = Math.min(maxCockRad, angToShaft * 0.45);
+        // Rotate golfHDes toward -S by stepRad in the palm plane
+        golfCrossTmp.copy(golfProjTmp).addScaledVector(golfHDes, -cosAng);
+        if (golfCrossTmp.lengthSq() > 1e-8) {
+          golfCrossTmp.normalize();
+          golfHDes.multiplyScalar(Math.cos(stepRad)).addScaledVector(golfCrossTmp, Math.sin(stepRad)).normalize();
+        }
+      }
+
+      // Convert root-space (hDesired = -Y_hand, palmN = +Z_hand) into exact parent-space tip quaternion:
+      // X_hand = palmN x hDesired, so ikGripH = sideSign * X_hand gives -Y_hand === hDesired on BOTH sides!
+      golfAxisX.crossVectors(golfPalmN, golfHDes).normalize();
       ikGripX.copy(golfAxisX).applyMatrix3(outLinInv).normalize();
-      ikGripN.copy(golfAxisZ).applyMatrix3(ikLinT).normalize();
+      ikGripN.copy(golfPalmN).applyMatrix3(ikLinT).normalize();
       ikGripN.addScaledVector(ikGripX, -ikGripN.dot(ikGripX)).normalize();
       ikGripY.crossVectors(ikGripN, ikGripX).normalize();
       outTipQ.setFromRotationMatrix(ikBasis.makeBasis(ikGripX, ikGripY, ikGripN));
     };
-
-    buildClubHandTipQ(leftArm.shoulderPivot.parent!, GOLF_LEAD_HAND_FROM_CLUB, golfTipQL, golfLinInvL);
-    buildClubHandTipQ(rightArm.shoulderPivot.parent!, GOLF_RIGHT_HAND_FROM_CLUB, golfTipQR, golfLinInvR);
 
     // 4. Construct tilted swing-arc grip path P + bisect A -> P to guarantee exact dual-hand reachability!
     ikParentToRoot.multiplyMatrices(rootInv, thoraxPivot.matrixWorld);
@@ -3762,6 +3836,11 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
     if (golfA.y < minGripY) golfA.y = minGripY;
     if (golfP.y < minGripY) golfP.y = minGripY;
 
+    // Build initial physiological hand orientations at provisional grip P for exact reach check
+    tmpV1.copy(golfP).add(golfOR);
+    buildPhysGolfHandTipQ(leftArm.shoulderPivot.parent!, 1, golfShL, golfP, 0.42, -0.75, -0.45, golfTipQL, golfLinInvL);
+    buildPhysGolfHandTipQ(rightArm.shoulderPivot.parent!, -1, golfShR, tmpV1, -0.42, -0.75, -0.45, golfTipQR, golfLinInvR);
+
     // Exact convex reach check in solver coordinates: wrist ray in [0.038, 0.528] => 0.00 mm grip slip & athletic straight lead arm!
     const isGolfGripValid = (gCandidate: THREE.Vector3): boolean => {
       // Left arm check (offset = 0)
@@ -3797,11 +3876,15 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
       }
     }
 
-    // 5. Place rigid golf club & solve BOTH lead and trail arms to exact 0.00 mm grip contact!
+    // 5. Place rigid golf club, refresh hand orientations at final grip P, & solve BOTH arms to 0.00 mm grip contact!
     golfClubGroup.position.copy(golfP);
     golfClubGroup.quaternion.copy(golfQClub);
     golfClubGroup.scale.setScalar(k);
     golfClubGroup.updateMatrixWorld(true);
+
+    tmpV1.copy(golfP).add(golfOR);
+    buildPhysGolfHandTipQ(leftArm.shoulderPivot.parent!, 1, golfShL, golfP, 0.42, -0.75, -0.45, golfTipQL, golfLinInvL);
+    buildPhysGolfHandTipQ(rightArm.shoulderPivot.parent!, -1, golfShR, tmpV1, -0.42, -0.75, -0.45, golfTipQR, golfLinInvR);
 
     ikPole.set(0.42, -0.75, -0.45).normalize();
     solveContact(
@@ -4319,7 +4402,10 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
       tmpV1.applyMatrix4(rootInv);
       const handleY = tmpV1.y - 0.22 * H;
 
-      // Build left hand target orientation & solve |A + b*z|^2 = d^2 in left shoulder parent coordinates
+      // Build left hand target orientation with Concept2 flat wrists (down-back at catch -> down-forward at rib finish!)
+      const targetElbow = Math.max(10 * DEG, Math.min(105 * DEG, pose.leftElbowFlex));
+      const rowFinishT = Math.max(0, Math.min(1, (targetElbow - 18 * DEG) / (76 * DEG)));
+      ROW_PALM_N.set(0, -0.96, -0.20 + 0.54 * rowFinishT).normalize();
       ikGripH.set(-1, 0, 0);
       const lParent = leftArm.shoulderPivot.parent!;
       computeGripTipQ(lParent, ikGripH, ROW_PALM_N, 1, ikTipQ);
@@ -4332,7 +4418,6 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
       rowVecA.sub(ikOffset);
       rowVecB.set(0, 0, 1).applyMatrix3(rowLinInv);
 
-      const targetElbow = Math.max(10 * DEG, Math.min(105 * DEG, pose.leftElbowFlex));
       const armD2 = 0.285 * 0.285 + 0.248 * 0.248 + 2 * 0.285 * 0.248 * Math.cos(targetElbow);
       const b2 = Math.max(1e-6, rowVecB.lengthSq());
       const ab = rowVecA.dot(rowVecB);
@@ -4427,7 +4512,7 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
         tmpV1.set(trapSocketWorld.x + s * 0.36, trapSocketWorld.y, trapSocketWorld.z);
         ikGripH.set(-s, 0, 0);
         computeGripTipQ(arm.shoulderPivot.parent!, ikGripH, BARBELL_PALM_N, s, ikTipQ);
-        ikPole.set(s * 0.32, -0.82, -0.48).normalize();
+        ikPole.set(s * 0.40, -0.80, -0.44).normalize();
         solveContact(
           arm.shoulderPivot,
           arm.elbowPivot,
@@ -4493,15 +4578,24 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
           rootInv.copy(root.matrixWorld).invert();
           findHandSupportPoint(rightHandSurfaceMeshes, BBALL_DIR, rootInv, tmpV2);
           tmpV2.addScaledVector(BBALL_DIR, 0.122); // live held ball center B
-          tmpV1.set(tmpV2.x + 0.122, tmpV2.y, tmpV2.z); // lateral guide surface target
+          // Authentic guide hand sits slightly front-lateral on the 12.2cm ball sphere (0.122 * normalize(0.88, 0.14, 0.45))!
+          ikGripN.set(-0.88, -0.14, -0.45).normalize(); // inward palm normal toward ball center
+          tmpV1.copy(tmpV2).addScaledVector(ikGripN, -0.122); // exact spherical ball surface contact
 
           fkUpperQ.copy(leftArm.shoulderPivot.quaternion);
           fkLowerQ.copy(leftArm.elbowPivot.quaternion);
           fkTwistQ.copy(leftArm.forearmTwistPivot.quaternion);
           fkTipQ.copy(leftArm.handAnchor.quaternion);
 
-          ikGripH.set(0, 0, 1); // left thumb forward
-          ikGripN.set(-1, 0, 0); // left palm facing -X inward onto ball
+          // Project left shoulder -> ball contact vector into the guide-hand palm plane (perp to ikGripN)
+          leftArm.shoulderPivot.getWorldPosition(tmpV3);
+          tmpV3.applyMatrix4(rootInv);
+          tmpV3.subVectors(tmpV1, tmpV3);
+          tmpV3.y += 0.18; // gentle upward basketball cup angle
+          tmpV3.addScaledVector(ikGripN, -tmpV3.dot(ikGripN));
+          if (tmpV3.lengthSq() < 1e-6) tmpV3.set(-0.25, 0.65, 0.72);
+          tmpV3.normalize();
+          ikGripH.crossVectors(ikGripN, tmpV3).normalize(); // Left (s=+1): H = N x fingers => -Y_hand === fingers!
           computeGripTipQ(leftArm.shoulderPivot.parent!, ikGripH, ikGripN, 1, ikTipQ);
           ikPole.set(0.52, -0.72, -0.45).normalize();
           solveContact(
@@ -4594,11 +4688,45 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
           fkTwistQ.copy(arm.forearmTwistPivot.quaternion);
           fkTipQ.copy(arm.handAnchor.quaternion);
 
-          // Keep glove palm facing inward toward jaw
-          ikGripH.set(0, 1, 0);
-          ikGripN.set(-s * 0.78, 0.12, -0.60).normalize();
+          // Taped boxing wrist stays straight along the true solved elbow->glove forearm!
+          // Pass 1 computes exact forearm direction with anatomically tucked ribs-down pole; Pass 2 aligns glove directly with it!
+          ikPole.set(s * 0.22, -0.92, s === 1 ? 0.34 : -0.18).normalize();
+          arm.shoulderPivot.getWorldPosition(tmpV3);
+          tmpV3.applyMatrix4(rootInv);
+          tmpV3.set(
+            tmpV3.x + s * 0.04 * T,
+            tmpV3.y - 0.25 * H,
+            tmpV3.z + (s === 1 ? 0.08 : -0.06) * T
+          );
+          tmpV3.subVectors(cheekTargetRoot, tmpV3).normalize();
+          ikGripN.set(-s * 0.76, -0.08, -0.64).normalize();
+          ikGripN.addScaledVector(tmpV3, -ikGripN.dot(tmpV3));
+          if (ikGripN.lengthSq() < 1e-6) ikGripN.set(-s, 0, 0);
+          ikGripN.normalize();
+          ikGripH.crossVectors(ikGripN, tmpV3).multiplyScalar(s).normalize();
           computeGripTipQ(arm.shoulderPivot.parent!, ikGripH, ikGripN, s, ikTipQ);
-          ikPole.set(s * 0.35, -0.82, 0.45).normalize();
+          solveContact(
+            arm.shoulderPivot,
+            arm.elbowPivot,
+            arm.handAnchor,
+            cheekTargetRoot,
+            GLOVE_SOCKET,
+            ikTipQ,
+            ikPole,
+            true,
+            arm.forearmTwistPivot
+          );
+          // Exact Pass 2: read solved elbow -> wrist direction so glove & wrist have <= 8° physiological alignment!
+          arm.shoulderPivot.updateMatrixWorld(true);
+          arm.elbowPivot.getWorldPosition(tmpV2).applyMatrix4(rootInv);
+          arm.handAnchor.getWorldPosition(tmpV3).applyMatrix4(rootInv);
+          tmpV3.sub(tmpV2).normalize();
+          ikGripN.set(-s * 0.76, -0.08, -0.64).normalize();
+          ikGripN.addScaledVector(tmpV3, -ikGripN.dot(tmpV3));
+          if (ikGripN.lengthSq() < 1e-6) ikGripN.set(-s, 0, 0);
+          ikGripN.normalize();
+          ikGripH.crossVectors(ikGripN, tmpV3).multiplyScalar(s).normalize();
+          computeGripTipQ(arm.shoulderPivot.parent!, ikGripH, ikGripN, s, ikTipQ);
           solveContact(
             arm.shoulderPivot,
             arm.elbowPivot,
@@ -4883,7 +5011,7 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
       strap.mesh.scale.set(bulge, len, bulge);
     }
 
-    // 4. Independent Left/Right Tri-Layer Joint Indicators (G-Y-R)
+    // 4. Clean Subdermal Thermal Stress Glows (hero joints: Knee & Shoulder) + Clickable Hit Zones
     for (const ind of indicators) {
       const jl = metrics.joints[ind.jointId];
       const pct =
@@ -4899,15 +5027,41 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
         selectedJoint !== null &&
         selectedJoint.id === ind.jointId &&
         (selectedJoint.side === ind.side || ind.side === 'center');
+      const isHero = ind.jointId === 'knee' || ind.jointId === 'shoulder';
 
-      ind.coreMat.color.copy(scratchColor);
-      ind.coreMat.emissive.copy(isSelected ? scratchHighlight : scratchColor);
-      ind.coreMat.emissiveIntensity = isSelected ? 1.2 : 0.62;
-      ind.ringMat.color.copy(isSelected ? scratchHighlight : scratchColor);
-      ind.haloMat.color.copy(scratchColor);
-      ind.haloMat.opacity = 0.28 + (pct / 100) * 0.36;
-      const pulseScale = isSelected ? 1.25 : 0.90 + (pct / 100) * 0.26;
-      ind.group.scale.setScalar(pulseScale);
+      ind.ringMesh.visible = false;
+
+      if (isSelected) {
+        // Show clean compact cyan pin ONLY on the explicitly selected joint
+        ind.coreMat.color.copy(scratchHighlight);
+        ind.coreMat.emissive.copy(scratchHighlight);
+        ind.coreMat.emissiveIntensity = 1.25;
+        ind.coreMat.opacity = 0.92;
+        ind.coreMesh.scale.setScalar(0.32);
+      } else {
+        // Keep generous invisible hit-sphere for easy 3D clicking with zero visual clutter
+        ind.coreMat.opacity = 0;
+        ind.coreMesh.scale.setScalar(1.0);
+      }
+
+      if (isSelected) {
+        ind.haloSprite.visible = true;
+        ind.haloMat.color.copy(scratchHighlight);
+        ind.haloMat.opacity = 0.42;
+        ind.haloSprite.scale.setScalar(0.165);
+      } else if (isHero && pct >= 38) {
+        // Soft subdermal thermal stress glow: quiet below 38%, warm amber 45-74%, crisp clinical red >=75%
+        const tHeat = Math.min(1, (pct - 38) / 62);
+        ind.haloSprite.visible = true;
+        ind.haloMat.color.copy(scratchColor);
+        ind.haloMat.opacity = pct >= 75 ? 0.28 + tHeat * 0.24 : 0.06 + tHeat * 0.18;
+        const glowSc = 0.115 + tHeat * 0.075;
+        ind.haloSprite.scale.setScalar(glowSc);
+      } else {
+        ind.haloSprite.visible = false;
+        ind.haloMat.opacity = 0;
+      }
+      ind.group.scale.setScalar(1.0);
     }
 
     // 5. Sport Props visibility & animation
@@ -5126,6 +5280,23 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
     }
   };
 
+  const getHeroJointWorldPositions = (out: HeroJointWorldPositions) => {
+    if (humanSkinRig && humanSkinRig.group.visible && humanSkinRig.getHeroJointPositions(out)) {
+      return;
+    }
+    if (
+      (activeLayerMode === 'ecorche' || activeLayerMode === 'skeleton') &&
+      anatomyBodyRig.getHeroJointPositions(out)
+    ) {
+      return;
+    }
+    leftArm.shoulderPivot.getWorldPosition(out.leftShoulder);
+    rightArm.shoulderPivot.getWorldPosition(out.rightShoulder);
+    leftLeg.kneePivot.getWorldPosition(out.leftKnee);
+    rightLeg.kneePivot.getWorldPosition(out.rightKnee);
+    pelvisPivot.getWorldPosition(out.pelvis);
+  };
+
   const dispose = () => {
     humanSkinRig?.dispose();
     anatomyBodyRig.dispose();
@@ -5136,5 +5307,14 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
     for (const m of materials) m.dispose();
   };
 
-  return { root, pickables, attachHumanGlb, attachSkeletonGlb, attachMusclesGlb, update, dispose };
+  return {
+    root,
+    pickables,
+    attachHumanGlb,
+    attachSkeletonGlb,
+    attachMusclesGlb,
+    getHeroJointWorldPositions,
+    update,
+    dispose,
+  };
 }

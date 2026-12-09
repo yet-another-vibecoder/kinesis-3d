@@ -16,10 +16,11 @@ import {
   evaluateShoulderBiomechanics,
   SHOULDER_ACTIVITY_PRESETS,
 } from './biomechanics/shoulder.ts';
-import { evaluateSportFrame } from './biomechanics/sports.ts';
+import { evaluateSportFrame, sampleSportCycleCurve } from './biomechanics/sports.ts';
 import type {
   Anthropometry,
   BodyLayerMode,
+  CameraFocusTarget,
   JointId,
   JointSide,
   KneeStateInput,
@@ -36,9 +37,17 @@ import { ControlPanel } from './components/ControlPanel.tsx';
 import { DemoVideoModal } from './components/DemoVideoModal.tsx';
 import { Header, type PanelTabId } from './components/Header.tsx';
 import { InspectorPanel } from './components/InspectorPanel.tsx';
+import {
+  JointCalloutsOverlay,
+  type JointCalloutsHandle,
+} from './components/JointCalloutsOverlay.tsx';
 import { KneeControlsTab } from './components/KneeControlsTab.tsx';
 import { LiveJointsOverlay } from './components/LiveJointsOverlay.tsx';
-import { LoadLegend, SceneOverlays } from './components/SceneOverlays.tsx';
+import {
+  CameraFocusBar,
+  LoadLegend,
+  SceneOverlays,
+} from './components/SceneOverlays.tsx';
 import { ShoulderControlsTab } from './components/ShoulderControlsTab.tsx';
 import { SportsTab } from './components/SportsTab.tsx';
 import { TelemetryHud } from './components/TelemetryHud.tsx';
@@ -60,6 +69,8 @@ export function App() {
 
   // Whole-Body Sport state
   const [bodyLayer, setBodyLayer] = useState<BodyLayerMode>('skin');
+  const [cameraFocus, setCameraFocus] = useState<CameraFocusTarget>('body');
+  const [showJointCallouts, setShowJointCallouts] = useState<boolean>(true);
   const [sportId, setSportId] = useState<SportId>('football');
   const [phase, setPhase] = useState<number>(0.45);
   const [intensityPct, setIntensityPct] = useState<number>(85);
@@ -115,6 +126,10 @@ export function App() {
     () => evaluateSportFrame(sportId, phase, intensityPct, anthropometry),
     [sportId, phase, intensityPct, anthropometry]
   );
+  const sportCycleCurve = useMemo(
+    () => sampleSportCycleCurve(sportId, intensityPct, anthropometry, 61),
+    [sportId, intensityPct, anthropometry]
+  );
 
   // Live synchronized Knee & Shoulder biomechanics tied directly to current sport frame!
   const liveSportKneeBio = useMemo(
@@ -140,6 +155,7 @@ export function App() {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const kneePipRef = useRef<HTMLDivElement | null>(null);
   const shoulderPipRef = useRef<HTMLDivElement | null>(null);
+  const calloutOverlayRef = useRef<JointCalloutsHandle | null>(null);
   const controllerRef = useRef<SceneController | null>(null);
   const [sceneCtrlState, setSceneCtrlState] = useState<SceneController | null>(null);
 
@@ -190,6 +206,18 @@ export function App() {
     };
   }, [handleScenePick, handleHudSync]);
 
+  // Bind 60fps 3D-projected Shoulder & Knee callout handler (zero React state churn!)
+  useEffect(() => {
+    const ctrl = controllerRef.current;
+    if (!ctrl) return;
+    ctrl.setJointCalloutHandler((frame) => {
+      calloutOverlayRef.current?.updateFrame(frame);
+    });
+    return () => {
+      ctrl.setJointCalloutHandler(null);
+    };
+  }, [sceneCtrlState]);
+
   // Bind live Knee & Shoulder 3D scissor cutout DOM rects cleanly whenever layout changes!
   useLayoutEffect(() => {
     const ctrl = controllerRef.current;
@@ -228,6 +256,7 @@ export function App() {
     ctrl.updateState({
       mode,
       bodyLayer,
+      cameraFocus,
       sportMetrics,
       anthropometry,
       derivedAnthro,
@@ -250,6 +279,7 @@ export function App() {
   }, [
     mode,
     bodyLayer,
+    cameraFocus,
     sportMetrics,
     anthropometry,
     derivedAnthro,
@@ -547,8 +577,16 @@ export function App() {
   }, [mode, sportId, intensityPct, anthropometry, lang, kneeInput, shoulderInput]);
 
   const handleResetCamera = useCallback(() => {
+    setCameraFocus('body');
+    controllerRef.current?.applyCameraFocus('body', true);
     controllerRef.current?.applyCameraPreset(mode);
   }, [mode]);
+
+  const handleScrubSportPhase = useCallback((p: number) => {
+    setPlaying(false);
+    controllerRef.current?.setExternalPhase(p);
+    setPhase(p);
+  }, []);
 
   const restoreAfterDemo = useCallback(() => {
     const ctrl = controllerRef.current;
@@ -583,6 +621,7 @@ export function App() {
   }, [
     mode,
     bodyLayer,
+    cameraFocus,
     sportMetrics,
     anthropometry,
     derivedAnthro,
@@ -630,6 +669,21 @@ export function App() {
       <main className="relative flex-1 min-h-0 overflow-hidden">
         <div ref={stageRef} className="w-full h-full" />
 
+        {/* 60fps 3D-Projected Shoulder & Knee Dynamic Load Callout Pins */}
+        <JointCalloutsOverlay
+          ref={calloutOverlayRef}
+          t={t}
+          lang={lang}
+          visible={mode === 'whole-body' && showJointCallouts && !demoModalOpen}
+          inspectorOpen={hasInspectorSelection}
+          selectedJoint={selectedJoint}
+          onSelectJoint={(jId, side) => {
+            setSelectedJoint({ id: jId, side });
+            setSelectedKneeStructure(null);
+            setSelectedShoulderStructure(null);
+          }}
+        />
+
         {/* Top HUD Layer (Pointer-events none wrapper, interactive children) */}
         <div className="pointer-events-none absolute inset-x-3 top-3 flex items-start justify-between gap-2 z-20">
           <div className="flex flex-col items-start gap-1.5 min-w-0 flex-1 md:flex-none">
@@ -672,6 +726,10 @@ export function App() {
             t={t}
             lang={lang}
             panelCollapsed={panelCollapsed}
+            phase={phase}
+            cycleCurve={sportCycleCurve}
+            kneeJointLoad={sportMetrics.joints.knee}
+            shoulderJointLoad={sportMetrics.joints.shoulder}
             kneeBio={liveSportKneeBio}
             shoulderBio={liveSportShoulderBio}
             kneeViewportRef={kneePipRef}
@@ -684,6 +742,7 @@ export function App() {
             onToggleLiveShoulderXray={() => setLiveShoulderXray((v) => !v)}
             onExpandKnee={handleTransferToKnee}
             onExpandShoulder={handleTransferToShoulder}
+            onScrubPhase={handleScrubSportPhase}
             onSelectKneeStructure={(sId) => {
               setSelectedKneeStructure(sId);
               setSelectedJoint(null);
@@ -693,6 +752,23 @@ export function App() {
               setSelectedShoulderStructure(sId);
               setSelectedJoint(null);
               setSelectedKneeStructure(null);
+            }}
+          />
+        )}
+
+        {/* Dynamic Camera Focus (Body / Shoulders / Knees) + 3D Callouts Toggle */}
+        {mode === 'whole-body' && !demoModalOpen && (
+          <CameraFocusBar
+            t={t}
+            cameraFocus={cameraFocus}
+            showJointCallouts={showJointCallouts}
+            showLiveJoints={showLiveJoints}
+            panelCollapsed={panelCollapsed}
+            inspectorOpen={hasInspectorSelection}
+            onCameraFocusChange={setCameraFocus}
+            onToggleJointCallouts={() => {
+              setShowJointCallouts((v) => !v);
+              requestAnimationFrame(() => controllerRef.current?.requestRender());
             }}
           />
         )}

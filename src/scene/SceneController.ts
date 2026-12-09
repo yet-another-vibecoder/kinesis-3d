@@ -13,6 +13,7 @@ import { evaluateSportFrame, SPORT_CONFIGS } from '../biomechanics/sports.ts';
 import type {
   Anthropometry,
   BodyLayerMode,
+  CameraFocusTarget,
   DerivedAnthropometry,
   JointId,
   JointSide,
@@ -26,12 +27,17 @@ import type {
   SportId,
   ViewMode,
 } from '../biomechanics/types.ts';
+import type { HeroCalloutsFrame } from '../components/JointCalloutsOverlay.tsx';
 import { loadKinesisGlbAssets } from './glbAssets.ts';
 import { createKneeRig, type KneeRig } from './kneeModel.ts';
 import { createShoulderRig, type ShoulderRig } from './shoulderModel.ts';
 import { createStudioHdriEnvironment } from './studioEnv.ts';
 import { createProceduralTextures, type ProceduralTextureSet } from './textures.ts';
-import { createWholeBodyRig, type WholeBodyRig } from './wholeBodyModel.ts';
+import {
+  createWholeBodyRig,
+  type HeroJointWorldPositions,
+  type WholeBodyRig,
+} from './wholeBodyModel.ts';
 
 export type PickResult =
   | { pickType: 'joint'; jointId: JointId; side: JointSide }
@@ -41,6 +47,7 @@ export type PickResult =
 export interface SceneRenderState {
   mode: ViewMode;
   bodyLayer?: BodyLayerMode;
+  cameraFocus?: CameraFocusTarget;
   sportMetrics: SportFrameMetrics;
   anthropometry: Anthropometry;
   derivedAnthro: DerivedAnthropometry;
@@ -154,6 +161,56 @@ export class SceneController {
   private readonly onHudSync: (payload: HudSyncPayload) => void;
 
   private mode: ViewMode = 'whole-body';
+  private cameraFocus: CameraFocusTarget = 'body';
+  private camTransitionActive = false;
+  private readonly camDesiredPos = new THREE.Vector3();
+  private readonly camDesiredTarget = new THREE.Vector3();
+  private readonly heroJointsScratch: HeroJointWorldPositions = {
+    leftShoulder: new THREE.Vector3(),
+    rightShoulder: new THREE.Vector3(),
+    leftKnee: new THREE.Vector3(),
+    rightKnee: new THREE.Vector3(),
+    pelvis: new THREE.Vector3(),
+  };
+  private readonly projScratch = new THREE.Vector3();
+  private readonly focusMidScratch = new THREE.Vector3();
+  private readonly focusDeltaScratch = new THREE.Vector3();
+  private readonly calloutFrameScratch: HeroCalloutsFrame = {
+    stageW: 0,
+    stageH: 0,
+    rightSafeX: 0,
+    shoulder: {
+      visible: false,
+      x: 0,
+      y: 0,
+      otherX: 0,
+      otherY: 0,
+      otherVisible: false,
+      otherPct: 0,
+      side: 'right',
+      loadPct: 0,
+      leftPct: 0,
+      rightPct: 0,
+      angleDeg: 0,
+      compressionKn: 0,
+    },
+    knee: {
+      visible: false,
+      x: 0,
+      y: 0,
+      otherX: 0,
+      otherY: 0,
+      otherVisible: false,
+      otherPct: 0,
+      side: 'right',
+      loadPct: 0,
+      leftPct: 0,
+      rightPct: 0,
+      angleDeg: 0,
+      compressionKn: 0,
+    },
+  };
+  private onJointCallouts: ((frame: HeroCalloutsFrame | null) => void) | null = null;
   private panelCollapsed = false;
   private showLiveJoints = true;
   private isPlaying = true;
@@ -244,6 +301,7 @@ export class SceneController {
     this.controls.maxPolarAngle = Math.PI * 0.62;
     this.controls.addEventListener('start', () => {
       this.controlsActive = true;
+      this.camTransitionActive = false;
       this.requestRender();
     });
     this.controls.addEventListener('end', () => {
@@ -531,26 +589,102 @@ export class SceneController {
     this.liveShoulderCycle = ((cycle01 % 1) + 1) % 1;
   }
 
+  /** Bind the 60fps DOM-direct callback for 3D-projected Shoulder & Knee leader callouts! */
+  public setJointCalloutHandler(
+    handler: ((frame: HeroCalloutsFrame | null) => void) | null
+  ): void {
+    this.onJointCallouts = handler;
+    this.emitJointCallouts();
+  }
+
+  private computeWholeBodyCameraTarget(
+    sportId: SportId | undefined,
+    focus: CameraFocusTarget,
+    outPos: THREE.Vector3,
+    outTarget: THREE.Vector3
+  ): void {
+    const isSwim = sportId === 'swimming' || sportId === 'breaststroke';
+    if (focus === 'shoulders') {
+      this.wholeBodyRig.getHeroJointWorldPositions(this.heroJointsScratch);
+      outTarget
+        .addVectors(
+          this.heroJointsScratch.leftShoulder,
+          this.heroJointsScratch.rightShoulder
+        )
+        .multiplyScalar(0.5);
+      outTarget.y += isSwim ? 0.02 : 0.015;
+      if (isSwim) {
+        outPos.set(outTarget.x + 1.18, outTarget.y + 0.88, outTarget.z + 1.38);
+      } else {
+        outPos.set(outTarget.x + 0.86, outTarget.y + 0.22, outTarget.z + 1.56);
+      }
+      return;
+    }
+
+    if (focus === 'knees') {
+      this.wholeBodyRig.getHeroJointWorldPositions(this.heroJointsScratch);
+      outTarget
+        .addVectors(this.heroJointsScratch.leftKnee, this.heroJointsScratch.rightKnee)
+        .multiplyScalar(0.5);
+      outTarget.y += 0.04;
+      if (isSwim) {
+        outPos.set(outTarget.x + 1.24, outTarget.y + 0.68, outTarget.z + 1.32);
+      } else {
+        outPos.set(outTarget.x + 0.96, outTarget.y + 0.22, outTarget.z + 1.48);
+      }
+      return;
+    }
+
+    // Sport-aware full-body optimal studio framing
+    if (sportId === 'volleyball') {
+      outPos.set(3.05, 2.02, 5.05);
+      outTarget.set(0, 1.34, 0);
+    } else if (sportId === 'basketball') {
+      outPos.set(2.82, 1.90, 4.65);
+      outTarget.set(0, 1.24, 0);
+    } else if (sportId === 'golf') {
+      outPos.set(2.68, 1.78, 4.38);
+      outTarget.set(0.04, 1.12, 0.22);
+    } else if (isSwim) {
+      outPos.set(2.18, 1.82, 3.22);
+      outTarget.set(0, 0.88, 0);
+    } else {
+      outPos.set(2.48, 1.72, 3.92);
+      outTarget.set(0, 1.14, 0);
+    }
+  }
+
+  public applyCameraFocus(focus: CameraFocusTarget, instant = false): void {
+    this.cameraFocus = focus;
+    if (this.mode !== 'whole-body') return;
+    const sid = this.latestState?.sportMetrics.sportId;
+    this.computeWholeBodyCameraTarget(
+      sid,
+      focus,
+      this.camDesiredPos,
+      this.camDesiredTarget
+    );
+    if (instant) {
+      this.camTransitionActive = false;
+      this.camera.position.copy(this.camDesiredPos);
+      this.controls.target.copy(this.camDesiredTarget);
+      this.controls.update();
+    } else {
+      this.camTransitionActive = true;
+    }
+    this.requestRender();
+  }
+
   public applyCameraPreset(mode: ViewMode, sportId?: SportId): void {
+    this.camTransitionActive = false;
     if (mode === 'whole-body') {
       const sid = sportId ?? this.latestState?.sportMetrics.sportId;
-      // Sport-aware optimal studio framing: full jump arcs + balls inside viewport, closer pool view for swimming!
-      if (sid === 'volleyball') {
-        this.camera.position.set(3.05, 2.02, 5.05);
-        this.controls.target.set(0, 1.34, 0);
-      } else if (sid === 'basketball') {
-        this.camera.position.set(2.82, 1.90, 4.65);
-        this.controls.target.set(0, 1.24, 0);
-      } else if (sid === 'golf') {
-        this.camera.position.set(2.68, 1.78, 4.38);
-        this.controls.target.set(0.04, 1.12, 0.22);
-      } else if (sid === 'swimming' || sid === 'breaststroke') {
-        this.camera.position.set(2.18, 1.82, 3.22);
-        this.controls.target.set(0, 0.88, 0);
-      } else {
-        this.camera.position.set(2.48, 1.72, 3.92);
-        this.controls.target.set(0, 1.14, 0);
-      }
+      this.computeWholeBodyCameraTarget(
+        sid,
+        this.cameraFocus,
+        this.camera.position,
+        this.controls.target
+      );
       this.controls.minDistance = 0.65;
       this.controls.maxDistance = 7.6;
       this.kneePipOrbit = { ...DEFAULT_KNEE_PIP_ORBIT };
@@ -625,6 +759,8 @@ export class SceneController {
     const modeChanged = this.mode !== state.mode;
     const panelChanged = this.panelCollapsed !== state.panelCollapsed;
     const liveInsetsChanged = this.showLiveJoints !== state.showLiveJoints;
+    const nextFocus: CameraFocusTarget = state.cameraFocus ?? this.cameraFocus;
+    const focusChanged = nextFocus !== this.cameraFocus;
     const playStarted = !this.isPlaying && state.isPlaying;
     const visualFlagsChanged =
       !prevState ||
@@ -644,6 +780,7 @@ export class SceneController {
       prevState.sportMetrics.intensityPct !== state.sportMetrics.intensityPct;
 
     this.mode = state.mode;
+    this.cameraFocus = nextFocus;
     this.panelCollapsed = state.panelCollapsed;
     this.showLiveJoints = state.showLiveJoints;
     this.isPlaying = state.isPlaying;
@@ -668,6 +805,8 @@ export class SceneController {
         this.explodedCurrent = this.explodedTarget;
       }
       this.applyCameraPreset(state.mode, state.sportMetrics.sportId);
+    } else if (focusChanged && state.mode === 'whole-body' && !this.demoModeActive) {
+      this.applyCameraFocus(nextFocus, false);
     }
     if (modeChanged || panelChanged || liveInsetsChanged) {
       this.refreshInsetRects();
@@ -768,6 +907,7 @@ export class SceneController {
 
     if (!useInsets) {
       this.renderer.render(this.scene, this.camera);
+      this.emitJointCallouts();
       this.needsRender = false;
       return;
     }
@@ -823,7 +963,89 @@ export class SceneController {
     this.renderer.setViewport(0, 0, w, h);
     this.renderer.autoClear = prevAutoClear;
     this.renderer.shadowMap.autoUpdate = prevShadowAuto;
+    this.emitJointCallouts();
     this.needsRender = false;
+  }
+
+  private emitJointCallouts(): void {
+    if (!this.onJointCallouts) return;
+    const m = this.lastRenderedSportMetrics ?? this.latestState?.sportMetrics ?? null;
+    if (this.mode !== 'whole-body' || this.demoModeActive || !m) {
+      this.onJointCallouts(null);
+      return;
+    }
+
+    const w = Math.max(1, this.container.clientWidth);
+    const h = Math.max(1, this.container.clientHeight);
+    this.camera.updateMatrixWorld();
+    this.wholeBodyRig.getHeroJointWorldPositions(this.heroJointsScratch);
+
+    const projectPt = (worldPos: THREE.Vector3) => {
+      this.projScratch.copy(worldPos).project(this.camera);
+      const sx = (this.projScratch.x * 0.5 + 0.5) * w;
+      const sy = (-this.projScratch.y * 0.5 + 0.5) * h;
+      const ok =
+        this.projScratch.z >= -1 &&
+        this.projScratch.z <= 1 &&
+        sx >= -30 &&
+        sx <= w + 30 &&
+        sy >= -30 &&
+        sy <= h + 30;
+      return { sx, sy, ok };
+    };
+
+    const shL = projectPt(this.heroJointsScratch.leftShoulder);
+    const shR = projectPt(this.heroJointsScratch.rightShoulder);
+    const knL = projectPt(this.heroJointsScratch.leftKnee);
+    const knR = projectPt(this.heroJointsScratch.rightKnee);
+
+    const shJoint = m.joints.shoulder;
+    const shDomLeft = shJoint.leftPct > shJoint.rightPct;
+    const shPrim = shDomLeft ? shL : shR;
+    const shSec = shDomLeft ? shR : shL;
+
+    const knJoint = m.joints.knee;
+    const knDomLeft = knJoint.leftPct > knJoint.rightPct;
+    const knPrim = knDomLeft ? knL : knR;
+    const knSec = knDomLeft ? knR : knL;
+
+    const f = this.calloutFrameScratch;
+    f.stageW = w;
+    f.stageH = h;
+    f.rightSafeX =
+      this.showLiveJoints && this.cachedKneeRect && this.cachedKneeRect.x > w * 0.55
+        ? this.cachedKneeRect.x - 8
+        : w;
+
+    f.shoulder.visible = shPrim.ok;
+    f.shoulder.x = shPrim.sx;
+    f.shoulder.y = shPrim.sy;
+    f.shoulder.otherX = shSec.sx;
+    f.shoulder.otherY = shSec.sy;
+    f.shoulder.otherVisible = shSec.ok;
+    f.shoulder.otherPct = shDomLeft ? shJoint.rightPct : shJoint.leftPct;
+    f.shoulder.side = shDomLeft ? 'left' : 'right';
+    f.shoulder.loadPct = shJoint.loadPct;
+    f.shoulder.leftPct = shJoint.leftPct;
+    f.shoulder.rightPct = shJoint.rightPct;
+    f.shoulder.angleDeg = m.shoulderTransfer.elevationDeg;
+    f.shoulder.compressionKn = shJoint.compressionKn;
+
+    f.knee.visible = knPrim.ok;
+    f.knee.x = knPrim.sx;
+    f.knee.y = knPrim.sy;
+    f.knee.otherX = knSec.sx;
+    f.knee.otherY = knSec.sy;
+    f.knee.otherVisible = knSec.ok;
+    f.knee.otherPct = knDomLeft ? knJoint.rightPct : knJoint.leftPct;
+    f.knee.side = knDomLeft ? 'left' : 'right';
+    f.knee.loadPct = knJoint.loadPct;
+    f.knee.leftPct = knJoint.leftPct;
+    f.knee.rightPct = knJoint.rightPct;
+    f.knee.angleDeg = m.kneeTransfer.flexionDeg;
+    f.knee.compressionKn = knJoint.compressionKn;
+
+    this.onJointCallouts(f);
   }
 
   private updateResponsiveFraming(): void {
@@ -1201,14 +1423,76 @@ export class SceneController {
         }
       }
 
+      // Smooth dynamic camera focus transition & gentle joint follow (yields instantly to manual orbit!)
+      let animatingCamera = false;
+      if (this.mode === 'whole-body' && !this.demoModeActive && !this.controlsActive) {
+        if (this.camTransitionActive) {
+          if (this.cameraFocus !== 'body') {
+            this.computeWholeBodyCameraTarget(
+              st?.sportMetrics.sportId,
+              this.cameraFocus,
+              this.camDesiredPos,
+              this.camDesiredTarget
+            );
+          }
+          const alpha = 1 - Math.exp(-dt * 8.5);
+          this.camera.position.lerp(this.camDesiredPos, alpha);
+          this.controls.target.lerp(this.camDesiredTarget, alpha);
+          animatingCamera = true;
+          this.needsRender = true;
+          if (
+            this.camera.position.distanceToSquared(this.camDesiredPos) < 0.00015 &&
+            this.controls.target.distanceToSquared(this.camDesiredTarget) < 0.00015
+          ) {
+            this.camera.position.copy(this.camDesiredPos);
+            this.controls.target.copy(this.camDesiredTarget);
+            this.camTransitionActive = false;
+          }
+        } else if (this.cameraFocus !== 'body') {
+          // Keep user's exact 360-deg orbit angle while softly following moving shoulders or knees!
+          this.wholeBodyRig.getHeroJointWorldPositions(this.heroJointsScratch);
+          if (this.cameraFocus === 'shoulders') {
+            this.focusMidScratch
+              .addVectors(
+                this.heroJointsScratch.leftShoulder,
+                this.heroJointsScratch.rightShoulder
+              )
+              .multiplyScalar(0.5);
+            this.focusMidScratch.y += 0.015;
+          } else {
+            this.focusMidScratch
+              .addVectors(
+                this.heroJointsScratch.leftKnee,
+                this.heroJointsScratch.rightKnee
+              )
+              .multiplyScalar(0.5);
+            this.focusMidScratch.y += 0.04;
+          }
+          this.focusDeltaScratch.subVectors(this.focusMidScratch, this.controls.target);
+          if (this.focusDeltaScratch.lengthSq() > 0.00001) {
+            const followAlpha = 1 - Math.exp(-dt * 6.5);
+            this.focusDeltaScratch.multiplyScalar(followAlpha);
+            this.controls.target.add(this.focusDeltaScratch);
+            this.camera.position.add(this.focusDeltaScratch);
+            animatingCamera = true;
+            this.needsRender = true;
+          }
+        }
+      }
+
       const controlsDamping = this.controls.update();
 
-      if (this.needsRender || controlsDamping || animatingExplode) {
+      if (this.needsRender || controlsDamping || animatingExplode || animatingCamera) {
         this.renderScene();
       }
 
       const keepRunning =
-        livePlaying || this.controlsActive || controlsDamping || animatingExplode || this.needsRender;
+        livePlaying ||
+        this.controlsActive ||
+        controlsDamping ||
+        animatingExplode ||
+        animatingCamera ||
+        this.needsRender;
       this.inFrame = false;
       if (keepRunning) {
         this.scheduleNextFrame();
