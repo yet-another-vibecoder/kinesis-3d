@@ -665,14 +665,14 @@ const GOLF_CLUB_PHI_TRACK = scalarTrack([
   [0.000, 3],
   [0.080, -10],
   [0.250, -158],
-  [0.370, -188],
-  [0.440, -148],
+  [0.370, -184],
+  [0.440, -146],
   [0.524, -42],
   [0.540, 4],
   [0.558, 54],
-  [0.640, 146],
-  [0.750, 218],
-  [0.840, 212],
+  [0.640, 142],
+  [0.750, 194],
+  [0.840, 190],
   [0.950, 10],
 ]);
 const GOLF_CLUB_WRAP_YAW_TRACK = scalarTrack([
@@ -680,9 +680,9 @@ const GOLF_CLUB_WRAP_YAW_TRACK = scalarTrack([
   [0.250, -10],
   [0.370, -14],
   [0.540, 0],
-  [0.640, 10],
-  [0.750, 24],
-  [0.840, 22],
+  [0.640, 14],
+  [0.750, 34],
+  [0.840, 32],
   [0.950, 0],
 ]);
 
@@ -1890,12 +1890,12 @@ const BOXING_KEYS: PoseKeyframe[] = [
       leftClavicleElev: 8, rightClavicleElev: 8,
       leftHipPitch: -26, leftHipRoll: 6, leftKneeFlex: 32, leftAnkleDorsi: 10,
       rightHipPitch: 10, rightHipRoll: -8, rightKneeFlex: 26, rightAnkleDorsi: -6,
-      leftShoulderPitch: -54, leftShoulderRoll: 8, leftShoulderYaw: -22, leftElbowFlex: 124, leftHandGrip: 1.0,
-      rightShoulderPitch: -48, rightShoulderRoll: -8, rightShoulderYaw: 22, rightElbowFlex: 126, rightHandGrip: 1.0,
+      leftShoulderPitch: -54, leftShoulderRoll: 8, leftShoulderYaw: -22, leftElbowFlex: 124, leftForearmTwist: -72, leftHandGrip: 1.0,
+      rightShoulderPitch: -48, rightShoulderRoll: -8, rightShoulderYaw: 22, rightElbowFlex: 126, rightForearmTwist: 72, rightHandGrip: 1.0,
     },
   },
   {
-    // 0.18: SNAPPY LEFT JAB! Lead arm snaps straight forward with forearm pronation +82 deg, right glued to jaw!
+    // 0.18: SNAPPY LEFT JAB! Lead arm snaps straight forward with true inward pronation (-142 deg -> palm down, zero elbow pinch!), right glued to jaw!
     t: 0.18,
     v: {
       pelvisY: 0.89, pelvisPitch: 10, pelvisYaw: -42, pelvisRoll: -4,
@@ -1904,8 +1904,8 @@ const BOXING_KEYS: PoseKeyframe[] = [
       leftClavicleElev: 14, rightClavicleElev: 10,
       leftHipPitch: -32, leftHipRoll: 6, leftKneeFlex: 36, leftAnkleDorsi: 12,
       rightHipPitch: 14, rightHipRoll: -8, rightKneeFlex: 24, rightAnkleDorsi: -10,
-      leftShoulderPitch: -88, leftShoulderRoll: 6, leftShoulderYaw: 48, leftElbowFlex: 10, leftForearmTwist: 82, leftHandGrip: 1.0,
-      rightShoulderPitch: -52, rightShoulderRoll: -8, rightShoulderYaw: 24, rightElbowFlex: 130, rightHandGrip: 1.0,
+      leftShoulderPitch: -88, leftShoulderRoll: 6, leftShoulderYaw: 26, leftElbowFlex: 12, leftForearmTwist: -142, leftHandGrip: 1.0,
+      rightShoulderPitch: -52, rightShoulderRoll: -8, rightShoulderYaw: 24, rightElbowFlex: 130, rightForearmTwist: 72, rightHandGrip: 1.0,
     },
   },
   {
@@ -1918,12 +1918,12 @@ const BOXING_KEYS: PoseKeyframe[] = [
       leftClavicleElev: 8, rightClavicleElev: 10,
       leftHipPitch: -32, leftHipRoll: 6, leftKneeFlex: 40, leftAnkleDorsi: 12,
       rightHipPitch: 12, rightHipRoll: -8, rightKneeFlex: 34, rightAnkleDorsi: -12,
-      leftShoulderPitch: -56, leftShoulderRoll: 8, leftShoulderYaw: -22, leftElbowFlex: 126, leftHandGrip: 1.0,
-      rightShoulderPitch: -46, rightShoulderRoll: -10, rightShoulderYaw: 20, rightElbowFlex: 128, rightHandGrip: 1.0,
+      leftShoulderPitch: -56, leftShoulderRoll: 8, leftShoulderYaw: -22, leftElbowFlex: 126, leftForearmTwist: -72, leftHandGrip: 1.0,
+      rightShoulderPitch: -46, rightShoulderRoll: -10, rightShoulderYaw: 20, rightElbowFlex: 128, rightForearmTwist: 72, rightHandGrip: 1.0,
     },
   },
   {
-    // 0.48: EXPLOSIVE RIGHT POWER CROSS! Rear heel pivots, hips+chest fire, head slips left, forearm pronates -86 deg!
+    // 0.48: EXPLOSIVE RIGHT POWER CROSS! Rear heel pivots, hips+chest fire, head slips left, true inward corkscrew pronation (+142 deg -> palm down, zero elbow pinch!)
     t: 0.48,
     v: {
       pelvisY: 0.89, pelvisPitch: 12, pelvisYaw: 18, pelvisRoll: 4,
@@ -1932,8 +1932,8 @@ const BOXING_KEYS: PoseKeyframe[] = [
       leftClavicleElev: 6, rightClavicleElev: 18,
       leftHipPitch: -24, leftHipRoll: 4, leftKneeFlex: 26, leftAnkleDorsi: 8,
       rightHipPitch: -4, rightHipRoll: -4, rightHipYaw: 24, rightKneeFlex: 34, rightAnkleDorsi: -26,
-      leftShoulderPitch: -56, leftShoulderRoll: 8, leftShoulderYaw: -24, leftElbowFlex: 130, leftHandGrip: 1.0,
-      rightShoulderPitch: -86, rightShoulderRoll: -6, rightShoulderYaw: -38, rightElbowFlex: 8, rightForearmTwist: -86, rightWristFlex: 4, rightHandGrip: 1.0,
+      leftShoulderPitch: -56, leftShoulderRoll: 8, leftShoulderYaw: -24, leftElbowFlex: 130, leftForearmTwist: -72, leftHandGrip: 1.0,
+      rightShoulderPitch: -86, rightShoulderRoll: -6, rightShoulderYaw: -22, rightElbowFlex: 12, rightForearmTwist: 142, rightWristFlex: 2, rightHandGrip: 1.0,
     },
   },
   {
@@ -1946,8 +1946,8 @@ const BOXING_KEYS: PoseKeyframe[] = [
       leftClavicleElev: 10, rightClavicleElev: 10,
       leftHipPitch: -34, leftHipRoll: 6, leftKneeFlex: 44, leftAnkleDorsi: 14,
       rightHipPitch: 4, rightHipRoll: -6, rightKneeFlex: 38, rightAnkleDorsi: -6,
-      leftShoulderPitch: -58, leftShoulderRoll: 8, leftShoulderYaw: -24, leftElbowFlex: 128, leftHandGrip: 1.0,
-      rightShoulderPitch: -54, rightShoulderRoll: -8, rightShoulderYaw: 24, rightElbowFlex: 126, rightHandGrip: 1.0,
+      leftShoulderPitch: -58, leftShoulderRoll: 8, leftShoulderYaw: -24, leftElbowFlex: 128, leftForearmTwist: -72, leftHandGrip: 1.0,
+      rightShoulderPitch: -54, rightShoulderRoll: -8, rightShoulderYaw: 24, rightElbowFlex: 126, rightForearmTwist: 72, rightHandGrip: 1.0,
     },
   },
   {
@@ -1960,8 +1960,8 @@ const BOXING_KEYS: PoseKeyframe[] = [
       leftClavicleElev: 8, rightClavicleElev: 8,
       leftHipPitch: -26, leftHipRoll: 6, leftKneeFlex: 30, leftAnkleDorsi: 9,
       rightHipPitch: 10, rightHipRoll: -8, rightKneeFlex: 26, rightAnkleDorsi: -6,
-      leftShoulderPitch: -54, leftShoulderRoll: 8, leftShoulderYaw: -22, leftElbowFlex: 124, leftHandGrip: 1.0,
-      rightShoulderPitch: -48, rightShoulderRoll: -8, rightShoulderYaw: 22, rightElbowFlex: 126, rightHandGrip: 1.0,
+      leftShoulderPitch: -54, leftShoulderRoll: 8, leftShoulderYaw: -22, leftElbowFlex: 124, leftForearmTwist: -72, leftHandGrip: 1.0,
+      rightShoulderPitch: -48, rightShoulderRoll: -8, rightShoulderYaw: 22, rightElbowFlex: 126, rightForearmTwist: 72, rightHandGrip: 1.0,
     },
   },
 ];

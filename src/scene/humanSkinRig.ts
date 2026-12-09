@@ -86,7 +86,10 @@ export class HumanSkinRig {
   private readonly glbScene: THREE.Group;
   private readonly bones = new Map<string, THREE.Bone>();
   private readonly bindOffsets = new Map<MappedBoneName, THREE.Quaternion>();
+  private readonly bindOffsetInvs = new Map<MappedBoneName, THREE.Quaternion>();
   private readonly lowerSwingOffsets = new Map<'lowerarm_l' | 'lowerarm_r', THREE.Quaternion>();
+  private readonly wristToMcpLen: { l: number; r: number } = { l: 0.078, r: 0.078 };
+  private lastUniformScale = 1.0;
   private readonly fingerBones: FingerBoneRef[] = [];
   private readonly morphMeshes: THREE.SkinnedMesh[] = [];
   private readonly bodyMeshes: THREE.SkinnedMesh[] = [];
@@ -121,6 +124,33 @@ export class HumanSkinRig {
   private readonly vFootR = new THREE.Vector3();
   private readonly vBallL = new THREE.Vector3();
   private readonly vBallR = new THREE.Vector3();
+  // Post-retarget exact 2-bone arm IK scratch math (zero per-frame GC!)
+  private readonly ikSh = new THREE.Vector3();
+  private readonly ikEl = new THREE.Vector3();
+  private readonly ikWr = new THREE.Vector3();
+  private readonly ikWrTarget = new THREE.Vector3();
+  private readonly ikPalmOff = new THREE.Vector3();
+  private readonly ikSpan = new THREE.Vector3();
+  private readonly ikPole = new THREE.Vector3();
+  private readonly ikRay = new THREE.Vector3();
+  private readonly ikBend = new THREE.Vector3();
+  private readonly ikElNew = new THREE.Vector3();
+  private readonly ikDirCur = new THREE.Vector3();
+  private readonly ikDirNew = new THREE.Vector3();
+  private readonly ikPalmN = new THREE.Vector3();
+  private readonly ikHandDir = new THREE.Vector3();
+  private readonly ikAxisX = new THREE.Vector3();
+  private readonly ikAxisY = new THREE.Vector3();
+  private readonly ikCross = new THREE.Vector3();
+  private readonly ikBasis = new THREE.Matrix4();
+  private readonly ikQTargetAnat = new THREE.Quaternion();
+  private readonly ikQDelta = new THREE.Quaternion();
+  private readonly ikQCurW = new THREE.Quaternion();
+  private readonly ikQParInv = new THREE.Quaternion();
+  private readonly ikQLoLocal = new THREE.Quaternion();
+  private readonly ikLoAxis = new THREE.Vector3();
+  private readonly ikQSwing = new THREE.Quaternion();
+  private readonly ikQTwist = new THREE.Quaternion();
 
   private currentLayer: BodyLayerMode = 'skin';
 
@@ -305,6 +335,7 @@ export class HumanSkinRig {
       }
       const offset = qAnat.clone().invert().multiply(qGlbW);
       this.bindOffsets.set(bName, offset);
+      this.bindOffsetInvs.set(bName, offset.clone().invert());
 
       // Compute zero-twist swing bind offset for forearms (matching upperarm's neutral roll!)
       // so pronation distributes smoothly 50/50 across elbow->wrist with ZERO candy-wrapper pinch!
@@ -337,6 +368,16 @@ export class HumanSkinRig {
         handPalmW[sc].set(0, 0, 1).applyQuaternion(qAnat).normalize();
         // Toward pinky/ulnar side across the palm (-X on L, +X on R in wholeBodyModel hand basis!)
         handInwardW[sc].set(sc === 'l' ? -1 : 1, 0, 0).applyQuaternion(qAnat).normalize();
+      }
+      const hB = this.bones.get(`hand_${sc}`);
+      const mB = this.bones.get(`middle_01_${sc}`);
+      if (hB && mB) {
+        hB.getWorldPosition(vBoneA);
+        mB.getWorldPosition(vBoneB);
+        const hLen = vBoneA.distanceTo(vBoneB);
+        if (hLen > 0.03 && hLen < 0.14) {
+          this.wristToMcpLen[sc] = hLen;
+        }
       }
     }
 
@@ -437,7 +478,8 @@ export class HumanSkinRig {
     leftHandGrip: number,
     rightHandGrip: number,
     floorTargetMinY: number,
-    pinToFloor: boolean
+    pinToFloor: boolean,
+    tuckFingersForGloves = false
   ): void {
     const isFemale = derived.sex === 'female';
     const isSkin = this.currentLayer === 'skin';
@@ -476,6 +518,7 @@ export class HumanSkinRig {
     // Female morph already scales MakeHuman body slightly shorter (~0.955x); compensate cleanly so exact heightCm matches!
     const morphHeightComp = isFemale ? 1.045 : 1.0;
     const uniformScale = derived.heightScale * 0.992 * morphHeightComp;
+    this.lastUniformScale = uniformScale;
     this.glbScene.scale.setScalar(uniformScale);
     this.glbScene.position.set(0, 0, 0);
     this.glbScene.rotation.set(0, 0, 0);
@@ -555,8 +598,8 @@ export class HumanSkinRig {
         }
         const dotClamped = Math.min(1, Math.max(-1, qNoTwistW.dot(qFullTwistW)));
         const relAngle = 2 * Math.acos(dotClamped);
-        // Carry full anatomical forearm pronation smoothly up to ~95 deg; softly damp only extreme outlier twists!
-        const blendT = relAngle > 1.65 ? Math.max(0.74, 1.55 / relAngle) : 0.94;
+        // Cap single-bone elbow axial twist smoothly <= ~68 deg (1.18 rad) so LBS elbow NEVER pinches like a candy wrapper!
+        const blendT = relAngle > 1.18 ? Math.max(0.42, 1.18 / relAngle) : 0.92;
         qNoTwistW.slerp(qFullTwistW, blendT);
         if (loBone.parent) {
           loBone.parent.updateWorldMatrix(true, false);
@@ -602,12 +645,15 @@ export class HumanSkinRig {
     // 4. Anatomically exact palmar finger & thumb curl around `hingeLocal` (guaranteed inward into palm!)
     const gL = Math.max(0, Math.min(1, leftHandGrip));
     const gR = Math.max(0, Math.min(1, rightHandGrip));
+    const gloveMult = tuckFingersForGloves ? 1.28 : 1.0;
+    const fingerScale = tuckFingersForGloves ? 0.56 : 1.0;
     for (let i = 0; i < this.fingerBones.length; i += 1) {
       const fb = this.fingerBones[i];
-      const g = fb.side === 'l' ? gL : gR;
-      const angle = g * (fb.isThumb ? 0.92 : 1.15) * fb.curlScale;
+      const g = tuckFingersForGloves ? 1.0 : fb.side === 'l' ? gL : gR;
+      const angle = g * gloveMult * (fb.isThumb ? 0.92 : 1.15) * fb.curlScale;
       this.qCurl.setFromAxisAngle(fb.hingeLocal, angle);
       fb.bone.quaternion.copy(fb.restLocalQ).multiply(this.qCurl);
+      fb.bone.scale.setScalar(fingerScale);
     }
 
     // 5. Align GLB pelvis dead onto procedural pelvisPivot in root-local coordinates!
@@ -644,6 +690,252 @@ export class HumanSkinRig {
     }
 
     this.group.updateMatrixWorld(true);
+  }
+
+  /**
+   * Exact live world wrist position & canonical anatomical hand orientation (`-Y` fingers, `+Z` palm)
+   * of MakeHuman's actual `hand_l` / `hand_r` bone (for 0.0mm Boxing glove & prop alignment!).
+   */
+  public getHandPoseWorld(
+    side: 'l' | 'r',
+    outPos: THREE.Vector3,
+    outAnatQuat: THREE.Quaternion
+  ): boolean {
+    const hdN: MappedBoneName = side === 'l' ? 'hand_l' : 'hand_r';
+    const bone = this.bones.get(hdN);
+    const invOff = this.bindOffsetInvs.get(hdN);
+    if (!bone || !invOff) return false;
+    bone.getWorldPosition(outPos);
+    bone.getWorldQuaternion(outAnatQuat).multiply(invOff);
+    return true;
+  }
+
+  /**
+   * Post-retarget exact 2-bone analytical arm IK directly on MakeHuman's actual `upperarm -> lowerarm -> hand`
+   * bones, eliminating 5–12cm hand/prop drift in Rowing & Golf across all Male/Female/Height/Weight morphs,
+   * while aligning MakeHuman's OWN wrist to its solved forearm and capping elbow axial twist <= 62 deg!
+   */
+  public lockHandToWorldTarget(
+    side: 'l' | 'r',
+    gripWorld: THREE.Vector3,
+    handAnatWorldQ: THREE.Quaternion,
+    shaftAxisWorld?: THREE.Vector3,
+    maxWristDeviationDeg = 22
+  ): void {
+    const upN: MappedBoneName = side === 'l' ? 'upperarm_l' : 'upperarm_r';
+    const loN: MappedBoneName = side === 'l' ? 'lowerarm_l' : 'lowerarm_r';
+    const hdN: MappedBoneName = side === 'l' ? 'hand_l' : 'hand_r';
+    const upB = this.bones.get(upN);
+    const loB = this.bones.get(loN);
+    const hdB = this.bones.get(hdN);
+    const hdOff = this.bindOffsets.get(hdN);
+    const loOff = this.bindOffsets.get(loN);
+    if (!upB || !loB || !hdB || !hdOff || !loOff) return;
+
+    upB.updateMatrixWorld(true);
+    upB.getWorldPosition(this.ikSh);
+    loB.getWorldPosition(this.ikEl);
+    hdB.getWorldPosition(this.ikWr);
+
+    const L1 = this.ikSh.distanceTo(this.ikEl);
+    const L2 = this.ikEl.distanceTo(this.ikWr);
+    if (L1 < 0.05 || L2 < 0.05) return;
+
+    // Exact center of MakeHuman's closed palmar grip loop relative to wrist bone `hand_l/r`
+    const mcp = this.wristToMcpLen[side] * this.lastUniformScale;
+    this.ikPalmOff.set(0, -mcp * 0.86, mcp * 0.24).applyQuaternion(handAnatWorldQ);
+    this.ikWrTarget.copy(gripWorld).sub(this.ikPalmOff);
+
+    // Preserve natural anatomical elbow bend plane from current retargeted pose
+    this.ikSpan.subVectors(this.ikWr, this.ikSh);
+    const spanLen = this.ikSpan.length();
+    if (spanLen > 1e-4) {
+      this.ikSpan.divideScalar(spanLen);
+      this.ikPole.subVectors(this.ikEl, this.ikSh);
+      this.ikPole.addScaledVector(this.ikSpan, -this.ikPole.dot(this.ikSpan));
+    } else {
+      this.ikPole.set(0, 0, 0);
+    }
+    if (this.ikPole.lengthSq() < 1e-5) {
+      this.ikPole.set(side === 'l' ? 0.5 : -0.5, -0.75, -0.42);
+    }
+    this.ikPole.normalize();
+
+    const m1B = this.bones.get(`middle_01_${side}`);
+    const m2B = this.bones.get(`middle_02_${side}`);
+    const m3B = this.bones.get(`middle_03_${side}`);
+
+    // 2-Pass exact convergence: Pass 1 aligns MakeHuman's hand to its OWN solved forearm;
+    // Pass 2 measures MakeHuman's ACTUAL curled finger loop center (m1+m2+m3) and seats it dead-on `gripWorld`!
+    for (let pass = 0; pass < 2; pass += 1) {
+      if (pass === 1) {
+        if (m1B && m2B && m3B) {
+          hdB.updateMatrixWorld(true);
+          hdB.getWorldPosition(this.ikWr);
+          m1B.getWorldPosition(this.ikAxisX);
+          m2B.getWorldPosition(this.ikAxisY);
+          m3B.getWorldPosition(this.ikCross);
+          // True closed-fist grip pocket sits right at the centroid of MCP, PIP, and DIP!
+          this.ikPalmOff
+            .copy(this.ikAxisX)
+            .add(this.ikAxisY)
+            .add(this.ikCross)
+            .multiplyScalar(1 / 3)
+            .sub(this.ikWr);
+          this.ikWrTarget.copy(gripWorld).sub(this.ikPalmOff);
+        } else {
+          break;
+        }
+      }
+
+      upB.getWorldPosition(this.ikSh);
+      loB.getWorldPosition(this.ikEl);
+      hdB.getWorldPosition(this.ikWr);
+
+      // Law-of-cosines 2-bone solve in world space
+      this.ikRay.subVectors(this.ikWrTarget, this.ikSh);
+      const rawD = this.ikRay.length();
+      if (rawD < 1e-4) return;
+      this.ikRay.divideScalar(rawD);
+      const d = Math.max(Math.abs(L1 - L2) + 0.015, Math.min(L1 + L2 - 0.004, rawD));
+
+      this.ikBend.copy(this.ikPole).addScaledVector(this.ikRay, -this.ikPole.dot(this.ikRay));
+      if (this.ikBend.lengthSq() < 1e-6) {
+        this.ikBend.set(side === 'l' ? 0.5 : -0.5, -0.75, -0.42);
+        this.ikBend.addScaledVector(this.ikRay, -this.ikBend.dot(this.ikRay));
+      }
+      this.ikBend.normalize();
+
+      const along = (L1 * L1 - L2 * L2 + d * d) / (2 * d);
+      const height = Math.sqrt(Math.max(0, L1 * L1 - along * along));
+      this.ikElNew
+        .copy(this.ikSh)
+        .addScaledVector(this.ikRay, along)
+        .addScaledVector(this.ikBend, height);
+
+      // 1. Minimal swing on upperarm (exact elbow placement, zero extra humerus twist!)
+      this.ikDirCur.subVectors(this.ikEl, this.ikSh).normalize();
+      this.ikDirNew.subVectors(this.ikElNew, this.ikSh).normalize();
+      this.ikQDelta.setFromUnitVectors(this.ikDirCur, this.ikDirNew);
+      upB.getWorldQuaternion(this.ikQCurW).premultiply(this.ikQDelta);
+      if (upB.parent) {
+        upB.parent.getWorldQuaternion(this.ikQParInv).invert();
+        upB.quaternion.copy(this.ikQParInv).multiply(this.ikQCurW);
+      } else {
+        upB.quaternion.copy(this.ikQCurW);
+      }
+      upB.updateMatrixWorld(true);
+
+      // 2. Minimal swing on lowerarm (exact 0.00mm wrist placement!)
+      loB.getWorldPosition(this.ikEl);
+      hdB.getWorldPosition(this.ikWr);
+      this.ikDirCur.subVectors(this.ikWr, this.ikEl).normalize();
+      this.ikDirNew.subVectors(this.ikWrTarget, this.ikEl).normalize();
+      this.ikQDelta.setFromUnitVectors(this.ikDirCur, this.ikDirNew);
+      loB.getWorldQuaternion(this.ikQCurW).premultiply(this.ikQDelta);
+      if (loB.parent) {
+        loB.parent.getWorldQuaternion(this.ikQParInv).invert();
+        loB.quaternion.copy(this.ikQParInv).multiply(this.ikQCurW);
+      } else {
+        loB.quaternion.copy(this.ikQCurW);
+      }
+
+      // Clamp single-bone elbow axial twist smoothly <= 62 deg so MakeHuman elbow NEVER pinches!
+      this.ikLoAxis.copy(hdB.position).normalize();
+      const qL = loB.quaternion;
+      const dotA = qL.x * this.ikLoAxis.x + qL.y * this.ikLoAxis.y + qL.z * this.ikLoAxis.z;
+      this.ikQTwist.set(
+        this.ikLoAxis.x * dotA,
+        this.ikLoAxis.y * dotA,
+        this.ikLoAxis.z * dotA,
+        qL.w
+      );
+      if (this.ikQTwist.lengthSq() > 1e-8) {
+        this.ikQTwist.normalize();
+        if (this.ikQTwist.w < 0) {
+          this.ikQTwist.set(-this.ikQTwist.x, -this.ikQTwist.y, -this.ikQTwist.z, -this.ikQTwist.w);
+        }
+        const twistRad = 2 * Math.acos(Math.min(1, this.ikQTwist.w));
+        const maxTwistRad = (62 * Math.PI) / 180;
+        if (twistRad > maxTwistRad) {
+          this.ikQSwing.copy(qL).multiply(this.ikQLoLocal.copy(this.ikQTwist).invert());
+          const halfC = maxTwistRad * 0.5;
+          const sRatio = Math.sin(halfC) / Math.max(1e-6, Math.sin(twistRad * 0.5));
+          this.ikQTwist.set(
+            this.ikQTwist.x * sRatio,
+            this.ikQTwist.y * sRatio,
+            this.ikQTwist.z * sRatio,
+            Math.cos(halfC)
+          );
+          loB.quaternion.copy(this.ikQSwing).multiply(this.ikQTwist);
+        }
+      }
+      loB.updateMatrixWorld(true);
+
+      // 3. Re-align hand cleanly to MakeHuman's OWN solved forearm `ikDirNew` while preserving grip wrap around `shaftAxisWorld`!
+      if (pass === 0) {
+        this.ikQTargetAnat.copy(handAnatWorldQ);
+        if (shaftAxisWorld) {
+          this.ikPalmN.set(0, 0, 1).applyQuaternion(handAnatWorldQ).normalize();
+          this.ikPalmN.addScaledVector(shaftAxisWorld, -this.ikPalmN.dot(shaftAxisWorld));
+          if (this.ikPalmN.lengthSq() > 1e-6) {
+            this.ikPalmN.normalize();
+            const maxSin = Math.sin((Math.min(14, maxWristDeviationDeg) * Math.PI) / 180);
+            const fDotN = this.ikDirNew.dot(this.ikPalmN);
+            if (Math.abs(fDotN) > maxSin) {
+              this.ikCross.crossVectors(shaftAxisWorld, this.ikDirNew);
+              if (this.ikCross.lengthSq() > 1e-6) {
+                this.ikCross.normalize();
+                if (this.ikCross.dot(this.ikPalmN) < 0) this.ikCross.negate();
+                const fPerp = Math.sqrt(Math.max(1e-5, 1 - Math.pow(this.ikDirNew.dot(shaftAxisWorld), 2)));
+                const tgtSin = Math.min(1, maxSin / fPerp);
+                const curAng = Math.acos(Math.max(-1, Math.min(1, this.ikPalmN.dot(this.ikCross))));
+                const maxAng = Math.asin(tgtSin);
+                if (curAng > maxAng && curAng > 1e-5) {
+                  const t = 1 - maxAng / curAng;
+                  this.ikPalmN
+                    .lerp(this.ikCross, t)
+                    .addScaledVector(shaftAxisWorld, -this.ikPalmN.dot(shaftAxisWorld))
+                    .normalize();
+                }
+              }
+            }
+            this.ikHandDir.copy(this.ikDirNew).addScaledVector(this.ikPalmN, -this.ikDirNew.dot(this.ikPalmN));
+            if (this.ikHandDir.lengthSq() < 1e-6) {
+              this.ikHandDir.set(0, -1, 0).applyQuaternion(handAnatWorldQ);
+            } else {
+              this.ikHandDir.normalize();
+            }
+            this.ikCross.set(0, -1, 0).applyQuaternion(handAnatWorldQ);
+            this.ikCross.addScaledVector(this.ikPalmN, -this.ikCross.dot(this.ikPalmN));
+            if (this.ikCross.lengthSq() > 1e-6 && maxWristDeviationDeg > 1) {
+              this.ikCross.normalize();
+              const ang = Math.acos(Math.max(-1, Math.min(1, this.ikHandDir.dot(this.ikCross))));
+              const capRad = (maxWristDeviationDeg * Math.PI) / 180;
+              if (ang > 1e-4) {
+                const blend = Math.min(1, capRad / ang) * 0.55;
+                this.ikHandDir.lerp(this.ikCross, blend).normalize();
+              }
+            }
+            this.ikAxisY.copy(this.ikHandDir).negate();
+            this.ikAxisX.crossVectors(this.ikPalmN, this.ikHandDir).normalize();
+            this.ikPalmN.crossVectors(this.ikAxisX, this.ikAxisY).normalize();
+            this.ikQTargetAnat.setFromRotationMatrix(
+              this.ikBasis.makeBasis(this.ikAxisX, this.ikAxisY, this.ikPalmN)
+            );
+          }
+        }
+      }
+
+      this.ikQCurW.copy(this.ikQTargetAnat).multiply(hdOff);
+      if (hdB.parent) {
+        hdB.parent.getWorldQuaternion(this.ikQParInv).invert();
+        hdB.quaternion.copy(this.ikQParInv).multiply(this.ikQCurW);
+      } else {
+        hdB.quaternion.copy(this.ikQCurW);
+      }
+      hdB.updateMatrixWorld(true);
+    }
   }
 
   public getHeroJointPositions(out: {

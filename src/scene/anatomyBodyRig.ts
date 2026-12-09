@@ -47,6 +47,7 @@ interface RigInstance {
   scene: THREE.Group;
   bones: Map<string, THREE.Bone>;
   bindOffsets: Map<AnatomyBoneName, THREE.Quaternion>;
+  bindOffsetInvs: Map<AnatomyBoneName, THREE.Quaternion>;
   lowerSwingOffsets: Map<'lowerarm_l' | 'lowerarm_r', THREE.Quaternion>;
 }
 
@@ -70,6 +71,7 @@ function initRigInstance(gltf: GLTF): RigInstance {
 
   scene.updateMatrixWorld(true);
   const bindOffsets = new Map<AnatomyBoneName, THREE.Quaternion>();
+  const bindOffsetInvs = new Map<AnatomyBoneName, THREE.Quaternion>();
   const lowerSwingOffsets = new Map<'lowerarm_l' | 'lowerarm_r', THREE.Quaternion>();
   const qAnat = new THREE.Quaternion();
   const qGlbW = new THREE.Quaternion();
@@ -88,7 +90,9 @@ function initRigInstance(gltf: GLTF): RigInstance {
     } else {
       qAnat.identity();
     }
-    bindOffsets.set(bName, qAnat.clone().invert().multiply(qGlbW));
+    const off = qAnat.clone().invert().multiply(qGlbW);
+    bindOffsets.set(bName, off);
+    bindOffsetInvs.set(bName, off.clone().invert());
 
     if (bName === 'lowerarm_l' || bName === 'lowerarm_r') {
       const handB = bones.get(bName === 'lowerarm_l' ? 'hand_l' : 'hand_r');
@@ -102,7 +106,7 @@ function initRigInstance(gltf: GLTF): RigInstance {
     }
   }
 
-  return { scene, bones, bindOffsets, lowerSwingOffsets };
+  return { scene, bones, bindOffsets, bindOffsetInvs, lowerSwingOffsets };
 }
 
 /**
@@ -128,6 +132,30 @@ export class AnatomyBodyRig {
   private readonly boneYoung = new THREE.Color(0xf6efe2);
   private readonly boneAged = new THREE.Color(0xdccca9);
   private readonly whiteBase = new THREE.Color(0xffffff);
+  private lastScaleY = 1.0;
+  private lastScaleXZ = 1.0;
+  private readonly ikSh = new THREE.Vector3();
+  private readonly ikEl = new THREE.Vector3();
+  private readonly ikWr = new THREE.Vector3();
+  private readonly ikWrTarget = new THREE.Vector3();
+  private readonly ikPalmOff = new THREE.Vector3();
+  private readonly ikSpan = new THREE.Vector3();
+  private readonly ikPole = new THREE.Vector3();
+  private readonly ikRay = new THREE.Vector3();
+  private readonly ikBend = new THREE.Vector3();
+  private readonly ikElNew = new THREE.Vector3();
+  private readonly ikDirCur = new THREE.Vector3();
+  private readonly ikDirNew = new THREE.Vector3();
+  private readonly ikPalmN = new THREE.Vector3();
+  private readonly ikHandDir = new THREE.Vector3();
+  private readonly ikAxisX = new THREE.Vector3();
+  private readonly ikAxisY = new THREE.Vector3();
+  private readonly ikCross = new THREE.Vector3();
+  private readonly ikBasis = new THREE.Matrix4();
+  private readonly ikQTargetAnat = new THREE.Quaternion();
+  private readonly ikQDelta = new THREE.Quaternion();
+  private readonly ikQCurW = new THREE.Quaternion();
+  private readonly ikQParInv = new THREE.Quaternion();
   private readonly scratchRgb = new THREE.Color();
 
   // Zero-allocation scratch transforms
@@ -296,7 +324,8 @@ export class AnatomyBodyRig {
     scaleXZ: number,
     scaleY: number,
     floorTargetMinY: number,
-    pinToFloor: boolean
+    pinToFloor: boolean,
+    tuckHandsForGloves = false
   ): void {
     inst.scene.scale.set(scaleXZ, scaleY, scaleXZ);
     inst.scene.position.set(0, 0, 0);
@@ -394,6 +423,10 @@ export class AnatomyBodyRig {
       src.rightHandAnchor
     );
 
+    const hScale = tuckHandsForGloves ? 0.62 : 1.0;
+    inst.bones.get('hand_l')?.scale.setScalar(hScale);
+    inst.bones.get('hand_r')?.scale.setScalar(hScale);
+
     setBone('thigh_l', getRootLocalQ(src.leftHipPivot, this.qSrcW));
     setBone('calf_l', getRootLocalQ(src.leftKneePivot, this.qSrcW));
     setBone('foot_l', getRootLocalQ(src.leftAnklePivot, this.qSrcW));
@@ -440,7 +473,8 @@ export class AnatomyBodyRig {
     derived: DerivedAnthropometry,
     mvc: MuscleMvcState,
     floorTargetMinY: number,
-    pinToFloor: boolean
+    pinToFloor: boolean,
+    tuckHandsForGloves = false
   ): void {
     if (!this.group.visible) return;
     if (!this.skeletonInst && !this.musclesInst) return;
@@ -456,16 +490,18 @@ export class AnatomyBodyRig {
 
     const scaleY = derived.heightScale;
     const scaleXZ = derived.segmentThicknessScale * (derived.sex === 'female' ? 0.95 : 1.0);
+    this.lastScaleY = scaleY;
+    this.lastScaleXZ = scaleXZ;
 
     if (this.skeletonInst && this.skeletonInst.scene.visible) {
-      this.syncSingleRig(this.skeletonInst, src, scaleXZ, scaleY, floorTargetMinY, pinToFloor);
+      this.syncSingleRig(this.skeletonInst, src, scaleXZ, scaleY, floorTargetMinY, pinToFloor, tuckHandsForGloves);
       if (this.boneMat) {
         this.boneMat.color.copy(this.boneYoung).lerp(this.boneAged, derived.ageGraying * 0.85);
       }
     }
 
     if (this.musclesInst && this.musclesInst.scene.visible) {
-      this.syncSingleRig(this.musclesInst, src, scaleXZ, scaleY, floorTargetMinY, pinToFloor);
+      this.syncSingleRig(this.musclesInst, src, scaleXZ, scaleY, floorTargetMinY, pinToFloor, tuckHandsForGloves);
       // Drive live Green-Yellow-Red % MVC activation across all 5 real MRI muscle groups!
       const applyMvc = (
         key: 'torso' | 'shoulderArm' | 'quads' | 'hamGlute' | 'calves',
@@ -486,6 +522,202 @@ export class AnatomyBodyRig {
       applyMvc('quads', mvc.quads);
       applyMvc('hamGlute', mvc.hamGlute);
       applyMvc('calves', mvc.calves);
+    }
+  }
+
+  public getHandPoseWorld(
+    side: 'l' | 'r',
+    outPos: THREE.Vector3,
+    outAnatQuat: THREE.Quaternion
+  ): boolean {
+    const inst =
+      this.musclesInst && this.musclesInst.scene.visible
+        ? this.musclesInst
+        : this.skeletonInst && this.skeletonInst.scene.visible
+          ? this.skeletonInst
+          : null;
+    if (!inst) return false;
+    const hdN: AnatomyBoneName = side === 'l' ? 'hand_l' : 'hand_r';
+    const bone = inst.bones.get(hdN);
+    const invOff = inst.bindOffsetInvs.get(hdN);
+    if (!bone || !invOff) return false;
+    bone.getWorldPosition(outPos);
+    bone.getWorldQuaternion(outAnatQuat).multiply(invOff);
+    return true;
+  }
+
+  private lockSingleRigHand(
+    inst: RigInstance,
+    side: 'l' | 'r',
+    gripWorld: THREE.Vector3,
+    handAnatWorldQ: THREE.Quaternion,
+    shaftAxisWorld?: THREE.Vector3,
+    maxWristDeviationDeg = 22
+  ): void {
+    const upN: AnatomyBoneName = side === 'l' ? 'upperarm_l' : 'upperarm_r';
+    const loN: AnatomyBoneName = side === 'l' ? 'lowerarm_l' : 'lowerarm_r';
+    const hdN: AnatomyBoneName = side === 'l' ? 'hand_l' : 'hand_r';
+    const upB = inst.bones.get(upN);
+    const loB = inst.bones.get(loN);
+    const hdB = inst.bones.get(hdN);
+    const hdOff = inst.bindOffsets.get(hdN);
+    if (!upB || !loB || !hdB || !hdOff) return;
+
+    upB.updateMatrixWorld(true);
+    upB.getWorldPosition(this.ikSh);
+    loB.getWorldPosition(this.ikEl);
+    hdB.getWorldPosition(this.ikWr);
+
+    const L1 = this.ikSh.distanceTo(this.ikEl);
+    const L2 = this.ikEl.distanceTo(this.ikWr);
+    if (L1 < 0.05 || L2 < 0.05) return;
+
+    this.ikQTargetAnat.copy(handAnatWorldQ);
+
+    this.ikSpan.subVectors(this.ikWr, this.ikSh);
+    const spanLen = this.ikSpan.length();
+    if (spanLen > 1e-4) {
+      this.ikSpan.divideScalar(spanLen);
+      this.ikPole.subVectors(this.ikEl, this.ikSh);
+      this.ikPole.addScaledVector(this.ikSpan, -this.ikPole.dot(this.ikSpan));
+    } else {
+      this.ikPole.set(0, 0, 0);
+    }
+    if (this.ikPole.lengthSq() < 1e-5) {
+      this.ikPole.set(side === 'l' ? 0.5 : -0.5, -0.75, -0.42);
+    }
+    this.ikPole.normalize();
+
+    for (let pass = 0; pass < 2; pass += 1) {
+      this.ikPalmOff
+        .set(0, -0.068 * this.lastScaleY, 0.020 * this.lastScaleXZ)
+        .applyQuaternion(this.ikQTargetAnat);
+      this.ikWrTarget.copy(gripWorld).sub(this.ikPalmOff);
+
+      upB.getWorldPosition(this.ikSh);
+      loB.getWorldPosition(this.ikEl);
+      hdB.getWorldPosition(this.ikWr);
+
+      this.ikRay.subVectors(this.ikWrTarget, this.ikSh);
+      const rawD = this.ikRay.length();
+      if (rawD < 1e-4) return;
+      this.ikRay.divideScalar(rawD);
+      const d = Math.max(Math.abs(L1 - L2) + 0.015, Math.min(L1 + L2 - 0.004, rawD));
+
+      this.ikBend.copy(this.ikPole).addScaledVector(this.ikRay, -this.ikPole.dot(this.ikRay));
+      if (this.ikBend.lengthSq() < 1e-6) {
+        this.ikBend.set(side === 'l' ? 0.5 : -0.5, -0.75, -0.42);
+        this.ikBend.addScaledVector(this.ikRay, -this.ikBend.dot(this.ikRay));
+      }
+      this.ikBend.normalize();
+
+      const along = (L1 * L1 - L2 * L2 + d * d) / (2 * d);
+      const height = Math.sqrt(Math.max(0, L1 * L1 - along * along));
+      this.ikElNew
+        .copy(this.ikSh)
+        .addScaledVector(this.ikRay, along)
+        .addScaledVector(this.ikBend, height);
+
+      this.ikDirCur.subVectors(this.ikEl, this.ikSh).normalize();
+      this.ikDirNew.subVectors(this.ikElNew, this.ikSh).normalize();
+      this.ikQDelta.setFromUnitVectors(this.ikDirCur, this.ikDirNew);
+      upB.getWorldQuaternion(this.ikQCurW).premultiply(this.ikQDelta);
+      if (upB.parent) {
+        upB.parent.getWorldQuaternion(this.ikQParInv).invert();
+        upB.quaternion.copy(this.ikQParInv).multiply(this.ikQCurW);
+      } else {
+        upB.quaternion.copy(this.ikQCurW);
+      }
+      upB.updateMatrixWorld(true);
+
+      loB.getWorldPosition(this.ikEl);
+      hdB.getWorldPosition(this.ikWr);
+      this.ikDirCur.subVectors(this.ikWr, this.ikEl).normalize();
+      this.ikDirNew.subVectors(this.ikWrTarget, this.ikEl).normalize();
+      this.ikQDelta.setFromUnitVectors(this.ikDirCur, this.ikDirNew);
+      loB.getWorldQuaternion(this.ikQCurW).premultiply(this.ikQDelta);
+      if (loB.parent) {
+        loB.parent.getWorldQuaternion(this.ikQParInv).invert();
+        loB.quaternion.copy(this.ikQParInv).multiply(this.ikQCurW);
+      } else {
+        loB.quaternion.copy(this.ikQCurW);
+      }
+      loB.updateMatrixWorld(true);
+
+      if (pass === 0 && shaftAxisWorld) {
+        this.ikPalmN.set(0, 0, 1).applyQuaternion(handAnatWorldQ).normalize();
+        this.ikPalmN.addScaledVector(shaftAxisWorld, -this.ikPalmN.dot(shaftAxisWorld));
+        if (this.ikPalmN.lengthSq() > 1e-6) {
+          this.ikPalmN.normalize();
+          const maxSin = Math.sin((Math.min(14, maxWristDeviationDeg) * Math.PI) / 180);
+          const fDotN = this.ikDirNew.dot(this.ikPalmN);
+          if (Math.abs(fDotN) > maxSin) {
+            this.ikCross.crossVectors(shaftAxisWorld, this.ikDirNew);
+            if (this.ikCross.lengthSq() > 1e-6) {
+              this.ikCross.normalize();
+              if (this.ikCross.dot(this.ikPalmN) < 0) this.ikCross.negate();
+              const fPerp = Math.sqrt(Math.max(1e-5, 1 - Math.pow(this.ikDirNew.dot(shaftAxisWorld), 2)));
+              const tgtSin = Math.min(1, maxSin / fPerp);
+              const curAng = Math.acos(Math.max(-1, Math.min(1, this.ikPalmN.dot(this.ikCross))));
+              const maxAng = Math.asin(tgtSin);
+              if (curAng > maxAng && curAng > 1e-5) {
+                const t = 1 - maxAng / curAng;
+                this.ikPalmN
+                  .lerp(this.ikCross, t)
+                  .addScaledVector(shaftAxisWorld, -this.ikPalmN.dot(shaftAxisWorld))
+                  .normalize();
+              }
+            }
+          }
+          this.ikHandDir.copy(this.ikDirNew).addScaledVector(this.ikPalmN, -this.ikDirNew.dot(this.ikPalmN));
+          if (this.ikHandDir.lengthSq() < 1e-6) {
+            this.ikHandDir.set(0, -1, 0).applyQuaternion(handAnatWorldQ);
+          } else {
+            this.ikHandDir.normalize();
+          }
+          this.ikCross.set(0, -1, 0).applyQuaternion(handAnatWorldQ);
+          this.ikCross.addScaledVector(this.ikPalmN, -this.ikCross.dot(this.ikPalmN));
+          if (this.ikCross.lengthSq() > 1e-6 && maxWristDeviationDeg > 1) {
+            this.ikCross.normalize();
+            const ang = Math.acos(Math.max(-1, Math.min(1, this.ikHandDir.dot(this.ikCross))));
+            const capRad = (maxWristDeviationDeg * Math.PI) / 180;
+            if (ang > 1e-4) {
+              const blend = Math.min(1, capRad / ang) * 0.55;
+              this.ikHandDir.lerp(this.ikCross, blend).normalize();
+            }
+          }
+          this.ikAxisY.copy(this.ikHandDir).negate();
+          this.ikAxisX.crossVectors(this.ikPalmN, this.ikHandDir).normalize();
+          this.ikPalmN.crossVectors(this.ikAxisX, this.ikAxisY).normalize();
+          this.ikQTargetAnat.setFromRotationMatrix(
+            this.ikBasis.makeBasis(this.ikAxisX, this.ikAxisY, this.ikPalmN)
+          );
+        }
+      }
+
+      this.ikQCurW.copy(this.ikQTargetAnat).multiply(hdOff);
+      if (hdB.parent) {
+        hdB.parent.getWorldQuaternion(this.ikQParInv).invert();
+        hdB.quaternion.copy(this.ikQParInv).multiply(this.ikQCurW);
+      } else {
+        hdB.quaternion.copy(this.ikQCurW);
+      }
+      hdB.updateMatrixWorld(true);
+    }
+  }
+
+  public lockHandToWorldTarget(
+    side: 'l' | 'r',
+    gripWorld: THREE.Vector3,
+    handAnatWorldQ: THREE.Quaternion,
+    shaftAxisWorld?: THREE.Vector3,
+    maxWristDeviationDeg = 22
+  ): void {
+    if (this.skeletonInst && this.skeletonInst.scene.visible) {
+      this.lockSingleRigHand(this.skeletonInst, side, gripWorld, handAnatWorldQ, shaftAxisWorld, maxWristDeviationDeg);
+    }
+    if (this.musclesInst && this.musclesInst.scene.visible) {
+      this.lockSingleRigHand(this.musclesInst, side, gripWorld, handAnatWorldQ, shaftAxisWorld, maxWristDeviationDeg);
     }
   }
 
