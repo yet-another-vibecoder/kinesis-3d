@@ -233,7 +233,7 @@ export class HumanSkinRig {
         sm.material = eyePhys;
         sm.castShadow = false;
         this.eyeMeshes.push(sm);
-      } else if (meshName.includes('Shorts') || meshName.includes('Body.001')) {
+      } else if (meshName.includes('Shorts')) {
         const fabPhys = new THREE.MeshPhysicalMaterial({
           map: std.map ?? null,
           normalMap: std.normalMap ?? null,
@@ -244,10 +244,11 @@ export class HumanSkinRig {
           sheen: 0.32,
           sheenRoughness: 0.72,
           sheenColor: new THREE.Color(0x334155),
+          side: THREE.DoubleSide,
         });
         sm.material = fabPhys;
         this.shortsMeshes.push(sm);
-      } else if (meshName.includes('FemaleSportsTop') || meshName.includes('Body.002')) {
+      } else if (meshName.includes('FemaleSportsTop')) {
         const topPhys = new THREE.MeshPhysicalMaterial({
           map: std.map ?? null,
           normalMap: std.normalMap ?? null,
@@ -258,13 +259,13 @@ export class HumanSkinRig {
           sheen: 0.32,
           sheenRoughness: 0.72,
           sheenColor: new THREE.Color(0x334155),
+          side: THREE.DoubleSide,
         });
         sm.material = topPhys;
         this.femaleTopMeshes.push(sm);
       } else if (
         meshName.includes('Hair') ||
         meshName.includes('Ponytail') ||
-        meshName.includes('Body.003') ||
         matName.includes('Hair')
       ) {
         if (!this.hairMaterial) {
@@ -514,10 +515,8 @@ export class HumanSkinRig {
       this.skinMaterial.color.copy(this.youngSkinTint).lerp(this.seniorSkinTint, derived.ageGraying * 0.30);
     }
 
-    // 2. Match exact anthropometry stature uniformly (morphs already model authentic sex/weight silhouette!)
-    // Female morph already scales MakeHuman body slightly shorter (~0.955x); compensate cleanly so exact heightCm matches!
-    const morphHeightComp = isFemale ? 1.045 : 1.0;
-    const uniformScale = derived.heightScale * 0.992 * morphHeightComp;
+    // 2. Match exact anthropometry stature uniformly (all morphs share exact 1.800m rig-registered stature!)
+    const uniformScale = derived.heightScale * 0.992;
     this.lastUniformScale = uniformScale;
     this.glbScene.scale.setScalar(uniformScale);
     this.glbScene.position.set(0, 0, 0);

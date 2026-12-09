@@ -60,6 +60,7 @@ export interface WholeBodyRig {
   root: THREE.Group;
   pickables: THREE.Object3D[];
   attachHumanGlb: (gltf: GLTF) => void;
+  attachFemaleGlb: (gltf: GLTF) => void;
   attachSkeletonGlb: (gltf: GLTF) => void;
   attachMusclesGlb: (gltf: GLTF) => void;
   getHeroJointWorldPositions: (out: HeroJointWorldPositions) => void;
@@ -2323,13 +2324,18 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
     }
   });
 
-  // Blender Photorealistic SkinnedMesh Human + Full-Body MRI Skeleton & Muscles Layers!
+  // Blender Photorealistic SkinnedMesh Native Male & Female Rigs + Full-Body MRI Skeleton & Muscles Layers!
   let humanSkinRig: HumanSkinRig | null = null;
+  let femaleSkinRig: HumanSkinRig | null = null;
   const anatomyBodyRig = new AnatomyBodyRig(textures);
   root.add(anatomyBodyRig.group);
   let activeLayerMode: BodyLayerMode = 'skin';
+  let activeIsFemale = false;
   let lastAppliedLayerMode: BodyLayerMode | null = null;
   let lastAppliedAssetMask = -1;
+
+  const getActiveSkinRig = (isFemale: boolean): HumanSkinRig | null =>
+    isFemale && femaleSkinRig ? femaleSkinRig : humanSkinRig;
 
   const sourcePivots: ProceduralSourcePivots = {
     root,
@@ -2357,10 +2363,17 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
 
   const applyLayerVisibility = (layer: BodyLayerMode, isFemale: boolean) => {
     activeLayerMode = layer;
-    const hasSkin = humanSkinRig !== null;
+    activeIsFemale = isFemale;
+    const activeRig = getActiveSkinRig(isFemale);
+    const hasSkin = activeRig !== null;
     const hasSkel = anatomyBodyRig.hasSkeleton();
     const hasMusc = anatomyBodyRig.hasMuscles();
-    const assetMask = (hasSkin ? 1 : 0) | (hasSkel ? 2 : 0) | (hasMusc ? 4 : 0);
+    const assetMask =
+      (humanSkinRig ? 1 : 0) |
+      (hasSkel ? 2 : 0) |
+      (hasMusc ? 4 : 0) |
+      (femaleSkinRig ? 8 : 0) |
+      (isFemale ? 16 : 0);
 
     // Hide procedural fallback bones/muscles cleanly the instant their Blender MRI GLB replacements are ready!
     const useProcBones =
@@ -2381,11 +2394,14 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
       for (let i = 0; i < proceduralSoftMeshes.length; i += 1) {
         proceduralSoftMeshes[i].visible = useProcSoft;
       }
+      const showSkinObj = layer === 'skin' || (layer === 'ecorche' && !hasMusc) || (layer === 'skeleton' && !hasSkel);
       if (humanSkinRig) {
-        // Show Blender Skin exclusively in `skin` mode (or as subtle ghost ONLY if Blender anatomy isn't loaded yet)
-        const showSkinObj = layer === 'skin' || (layer === 'ecorche' && !hasMusc) || (layer === 'skeleton' && !hasSkel);
-        humanSkinRig.group.visible = showSkinObj;
+        humanSkinRig.group.visible = showSkinObj && activeRig === humanSkinRig;
         humanSkinRig.setLayerMode(layer);
+      }
+      if (femaleSkinRig) {
+        femaleSkinRig.group.visible = showSkinObj && activeRig === femaleSkinRig;
+        femaleSkinRig.setLayerMode(layer);
       }
       anatomyBodyRig.setLayerMode(layer);
 
@@ -2407,6 +2423,14 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
     if (humanSkinRig) return;
     humanSkinRig = new HumanSkinRig(gltf);
     root.add(humanSkinRig.group);
+    lastAppliedAssetMask = -1;
+  };
+
+  const attachFemaleGlb = (gltf: GLTF) => {
+    if (femaleSkinRig) return;
+    femaleSkinRig = new HumanSkinRig(gltf);
+    femaleSkinRig.group.visible = false;
+    root.add(femaleSkinRig.group);
     lastAppliedAssetMask = -1;
   };
 
@@ -4003,7 +4027,7 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
     // Distinct Male vs Female cranial & chest morphology
     headMesh.scale.set(isFemale ? 0.94 : 1.0, isFemale ? 0.97 : 1.0, isFemale ? 0.95 : 1.0);
     const showProcSoft =
-      (activeLayerMode === 'skin' && !humanSkinRig) ||
+      (activeLayerMode === 'skin' && !getActiveSkinRig(isFemale)) ||
       (activeLayerMode === 'ecorche' && !anatomyBodyRig.hasMuscles());
     hairMesh.visible = showProcSoft && !isFemale;
     femaleHairGroup.visible = showProcSoft && isFemale;
@@ -4974,8 +4998,9 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
       !isSwimSport && metrics.sportId !== 'cycling' && metrics.sportId !== 'rowing';
     const targetMinSoleY = Math.min(leftSoleWorld.y, rightSoleWorld.y);
     const isBoxingSport = metrics.sportId === 'boxing';
-    if (humanSkinRig && humanSkinRig.group.visible) {
-      humanSkinRig.syncFromProcedural(
+    const activeSkinRig = getActiveSkinRig(isFemale);
+    if (activeSkinRig && activeSkinRig.group.visible) {
+      activeSkinRig.syncFromProcedural(
         sourcePivots,
         derived,
         pose.leftHandGrip,
@@ -5080,9 +5105,9 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
       rightArm.handAnchor.getWorldQuaternion(postLockHandQR);
 
       const maxWristDeg = metrics.sportId === 'rowing' ? 4 : 20;
-      if (humanSkinRig && humanSkinRig.group.visible) {
-        humanSkinRig.lockHandToWorldTarget('l', postLockLWorld, postLockHandQL, postLockShaftWorld, maxWristDeg);
-        humanSkinRig.lockHandToWorldTarget('r', postLockRWorld, postLockHandQR, postLockShaftWorld, maxWristDeg);
+      if (activeSkinRig && activeSkinRig.group.visible) {
+        activeSkinRig.lockHandToWorldTarget('l', postLockLWorld, postLockHandQL, postLockShaftWorld, maxWristDeg);
+        activeSkinRig.lockHandToWorldTarget('r', postLockRWorld, postLockHandQR, postLockShaftWorld, maxWristDeg);
       }
       if (bodyLayer === 'ecorche' || bodyLayer === 'skeleton') {
         anatomyBodyRig.lockHandToWorldTarget('l', postLockLWorld, postLockHandQL, postLockShaftWorld, maxWristDeg);
@@ -5097,8 +5122,8 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
         const glove = side === 'l' ? leftGlove : rightGlove;
         const arm = side === 'l' ? leftArm : rightArm;
         let ok = false;
-        if (humanSkinRig && humanSkinRig.group.visible) {
-          ok = humanSkinRig.getHandPoseWorld(side, gloveWorldPos, gloveWorldQ);
+        if (activeSkinRig && activeSkinRig.group.visible) {
+          ok = activeSkinRig.getHandPoseWorld(side, gloveWorldPos, gloveWorldQ);
         } else if (bodyLayer === 'ecorche' || bodyLayer === 'skeleton') {
           ok = anatomyBodyRig.getHandPoseWorld(side, gloveWorldPos, gloveWorldQ);
         }
@@ -5412,7 +5437,8 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
   };
 
   const getHeroJointWorldPositions = (out: HeroJointWorldPositions) => {
-    if (humanSkinRig && humanSkinRig.group.visible && humanSkinRig.getHeroJointPositions(out)) {
+    const activeRig = getActiveSkinRig(activeIsFemale);
+    if (activeRig && activeRig.group.visible && activeRig.getHeroJointPositions(out)) {
       return;
     }
     if (
@@ -5430,6 +5456,7 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
 
   const dispose = () => {
     humanSkinRig?.dispose();
+    femaleSkinRig?.dispose();
     anatomyBodyRig.dispose();
     eyeTex.dispose();
     hairTex.dispose();
@@ -5442,6 +5469,7 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
     root,
     pickables,
     attachHumanGlb,
+    attachFemaleGlb,
     attachSkeletonGlb,
     attachMusclesGlb,
     getHeroJointWorldPositions,

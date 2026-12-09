@@ -395,6 +395,8 @@ export class SceneController {
       if (this.disposed) return;
       if (key === 'athlete') {
         this.wholeBodyRig.attachHumanGlb(gltf);
+      } else if (key === 'athleteFemale') {
+        this.wholeBodyRig.attachFemaleGlb(gltf);
       } else if (key === 'skeleton') {
         this.wholeBodyRig.attachSkeletonGlb(gltf);
       } else if (key === 'muscles') {
@@ -407,7 +409,7 @@ export class SceneController {
         if (this.shoulderRig) this.shoulderRig.attachMedicalGlb(gltf);
       }
       if (
-        (key === 'athlete' || key === 'skeleton' || key === 'muscles') &&
+        (key === 'athlete' || key === 'athleteFemale' || key === 'skeleton' || key === 'muscles') &&
         this.latestState &&
         this.mode === 'whole-body'
       ) {

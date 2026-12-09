@@ -2,6 +2,7 @@ import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 
 export interface KinesisGlbBundle {
   athlete: GLTF | null;
+  athleteFemale: GLTF | null;
   skeleton: GLTF | null;
   muscles: GLTF | null;
   knee: GLTF | null;
@@ -42,6 +43,7 @@ export function loadKinesisGlbAssets(
   if (typeof window === 'undefined' || typeof fetch === 'undefined') {
     return Promise.resolve({
       athlete: null,
+      athleteFemale: null,
       skeleton: null,
       muscles: null,
       knee: null,
@@ -52,6 +54,7 @@ export function loadKinesisGlbAssets(
     return cachedPromise.then((bundle) => {
       if (onPartial) {
         if (bundle.athlete) onPartial('athlete', bundle.athlete);
+        if (bundle.athleteFemale) onPartial('athleteFemale', bundle.athleteFemale);
         if (bundle.skeleton) onPartial('skeleton', bundle.skeleton);
         if (bundle.muscles) onPartial('muscles', bundle.muscles);
         if (bundle.knee) onPartial('knee', bundle.knee);
@@ -64,6 +67,7 @@ export function loadKinesisGlbAssets(
   const loader = new GLTFLoader();
   const bundle: KinesisGlbBundle = {
     athlete: null,
+    athleteFemale: null,
     skeleton: null,
     muscles: null,
     knee: null,
@@ -73,6 +77,11 @@ export function loadKinesisGlbAssets(
   const pAthlete = loadOne(loader, 'athlete_human.glb').then((g) => {
     bundle.athlete = g;
     if (g && onPartial) onPartial('athlete', g);
+    return g;
+  });
+  const pAthleteFemale = loadOne(loader, 'athlete_female.glb').then((g) => {
+    bundle.athleteFemale = g;
+    if (g && onPartial) onPartial('athleteFemale', g);
     return g;
   });
   const pSkeleton = loadOne(loader, 'athlete_skeleton.glb').then((g) => {
@@ -96,7 +105,7 @@ export function loadKinesisGlbAssets(
     return g;
   });
 
-  cachedPromise = Promise.all([pAthlete, pSkeleton, pMuscles, pKnee, pShoulder]).then(
+  cachedPromise = Promise.all([pAthlete, pAthleteFemale, pSkeleton, pMuscles, pKnee, pShoulder]).then(
     () => bundle
   );
   return cachedPromise;

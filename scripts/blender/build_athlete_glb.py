@@ -26,6 +26,7 @@ MPFB_DATA = "/Users/alexleoshko/.gemini/antigravity/brain/1dd646c6-4034-49ba-837
 OUT_DIR = "/Users/alexleoshko/.gemini/antigravity/scratch/kinesis-3d/public/models"
 SCRATCH_DIR = "/Users/alexleoshko/.gemini/antigravity/brain/1dd646c6-4034-49ba-837c-c9f834fc3a6a/scratch"
 OUT_GLB = os.path.join(OUT_DIR, "athlete_human.glb")
+OUT_FEMALE_GLB = os.path.join(OUT_DIR, "athlete_female.glb")
 PREVIEW_MALE = os.path.join(SCRATCH_DIR, "preview_athlete_male_v2.png")
 PREVIEW_FEMALE = os.path.join(SCRATCH_DIR, "preview_athlete_female_v2.png")
 
@@ -501,11 +502,21 @@ def create_base_body_mesh(name, base_coords, morph_coords_map, uvs, all_faces, a
     return obj
 
 
-def slice_garment_from_body(body_obj, name, material, plane_cuts, inflate_m=0.0032, post_filter_fn=None, inflate_fn=None, smooth_boundary=3):
+def slice_garment_from_body(
+    body_obj,
+    name,
+    material,
+    plane_cuts,
+    inflate_m=0.0045,
+    post_filter_fn=None,
+    inflate_fn=None,
+    smooth_boundary=3,
+    add_hem_cuff=False,
+):
     """
     Duplicate AthleteBody and slice with exact mathematical `bmesh.ops.bisect_plane` cuts!
     Automatically interpolates ALL Shape Keys, UVs, and studio-painted Vertex Weights along
-    every razor-straight cut edge — zero sawtooth hems, zero skin poke-through!
+    every razor-straight cut edge — guaranteed outward normals, optional tailored tucked hem cuff!
     """
     dup = body_obj.copy()
     dup.data = body_obj.data.copy()
@@ -542,8 +553,9 @@ def slice_garment_from_body(body_obj, name, material, plane_cuts, inflate_m=0.00
     if loose_v:
         bmesh.ops.delete(bm, geom=loose_v, context="VERTS")
 
-    # Smooth boundary loops gently for organic hem/hairline flow
+    # Ensure strictly outward face/vertex normals BEFORE computing inflation offsets!
     bm.verts.ensure_lookup_table()
+    bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
     bm.normal_update()
     if smooth_boundary > 0:
         bverts = [v for v in bm.verts if v.is_boundary]
@@ -552,15 +564,49 @@ def slice_garment_from_body(body_obj, name, material, plane_cuts, inflate_m=0.00
                 bmesh.ops.smooth_vert(bm, verts=bverts, factor=0.45, use_axis_x=True, use_axis_y=True, use_axis_z=True)
             bm.normal_update()
 
-    # Smooth outward inflation across Basis AND every Shape Key layer!
+    # Key guaranteed-outward normals & inflation deltas strictly by BMVert object reference (NEVER integer index!)
     shape_layers = [bm.verts.layers.shape[i] for i in range(len(bm.verts.layers.shape))]
-    for v in bm.verts:
-        off = inflate_fn(v.co, v.normal) if inflate_fn else inflate_m
-        delta = v.normal * off
+    orig_verts = list(bm.verts)
+    orig_norms = {}
+    orig_deltas = {}
+    for v in orig_verts:
+        n = v.normal.copy()
+        if n.length_squared < 1e-10:
+            n = Vector((0.0, -1.0, 0.0))
+        else:
+            n.normalize()
+        orig_norms[v] = n
+        off = inflate_fn(v.co, n) if inflate_fn else inflate_m
+        orig_deltas[v] = n * off
+
+    # Optional watertight tailored hem cuff tucked 1.2mm back into skin so hems NEVER look thin or torn from below!
+    if add_hem_cuff:
+        boundary_edges = [e for e in bm.edges if e.is_boundary]
+        if boundary_edges:
+            ret = bmesh.ops.extrude_edge_only(bm, edges=boundary_edges)
+            new_verts = [ele for ele in ret["geom"] if isinstance(ele, bmesh.types.BMVert)]
+            new_set = set(new_verts)
+            # Tuck newly extruded hem edge slightly inside skin while keeping all original garment verts inflated outward!
+            for nv in new_verts:
+                pnorm = Vector((0.0, 0.0, 0.0))
+                for e in nv.link_edges:
+                    ov = e.other_vert(nv)
+                    if ov not in new_set and ov in orig_norms:
+                        pnorm = orig_norms[ov]
+                        break
+                tuck = pnorm * 0.0012
+                nv.co -= tuck
+                for sl in shape_layers:
+                    nv[sl] = nv[sl] - tuck
+
+    # Push every original garment surface vertex strictly outward on Basis AND all Shape Keys!
+    for v in orig_verts:
+        delta = orig_deltas[v]
         v.co += delta
         for sl in shape_layers:
             v[sl] = v[sl] + delta
 
+    bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
     for f in bm.faces:
         f.smooth = True
 
@@ -686,21 +732,13 @@ def bl_to_three_vec(v):
     return Vector((float(v[0]), float(v[2]), float(-v[1])))
 
 
-def render_preview(filepath, is_female=False):
+def render_preview(filepath):
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
     scene.cycles.device = "CPU"
     scene.cycles.samples = 24
     scene.cycles.use_denoising = False
     scene.view_settings.view_transform = "AgX" if "AgX" in [i.identifier for i in scene.view_settings.bl_rna.properties["view_transform"].enum_items] else "Filmic"
-
-    for obj in bpy.data.objects:
-        if obj.type == "MESH" and obj.data.shape_keys and "Female" in obj.data.shape_keys.key_blocks:
-            obj.data.shape_keys.key_blocks["Female"].value = 1.0 if is_female else 0.0
-
-    bpy.data.objects["FemaleSportsTop"].hide_render = not is_female
-    bpy.data.objects["AthletePonytail"].hide_render = not is_female
-
     scene.render.resolution_x = 768
     scene.render.resolution_y = 960
     scene.render.filepath = filepath
@@ -708,82 +746,45 @@ def render_preview(filepath, is_female=False):
     bpy.ops.render.render(write_still=True)
 
 
-def main():
+def build_rigged_athlete(is_female, out_glb, preview_path, raw_data):
+    """
+    Builds a 100% NATIVE Male or Female Olympic rigged GLB where every Armature bone
+    (shoulders, elbows, wrists, all 30 fingers, hips, knees, ankles) is solved directly
+    from that sex's own anatomy -> ZERO elbow/wrist shear and ZERO hip-crease shorts tearing!
+    """
     clear_scene()
-    print("[Kinesis3D] Loading MPFB2 CC0 base mesh & true MakeHuman Olympic athletic targets...")
-    raw_verts, uvs, all_faces, all_face_uvs = parse_obj_raw(os.path.join(MPFB_DATA, "3dobjs", "base.obj"))
-    n_verts = len(raw_verts)
-    base_np = np.array([[v.x, v.y, v.z] for v in raw_verts], dtype=np.float64)
+    eval_macro, uvs, all_faces, all_face_uvs, vg_meta, rig_spec, weights_by_bone, body_idxs = raw_data
+    sex_label = "Female" if is_female else "Male"
+    g_val = 0.0 if is_female else 1.0
 
-    with open(os.path.join(MPFB_DATA, "mesh_metadata", "basemesh_vertex_groups.json"), "r") as fp:
-        vg_meta = json.load(fp)
-    with open(os.path.join(MPFB_DATA, "rigs", "standard", "rig.game_engine.json"), "r") as fp:
-        rig_spec = json.load(fp)
-    with open(os.path.join(MPFB_DATA, "rigs", "standard", "weights.game_engine.json"), "r") as fp:
-        weights_by_bone = json.load(fp)["weights"]
+    base_ath = eval_macro(gender=g_val, age=0.50, muscle=0.58 if is_female else 0.70, weight=0.40, proportions=0.64)
+    senior_ath = eval_macro(gender=g_val, age=0.88, muscle=0.42 if is_female else 0.44, weight=0.45, proportions=0.52)
+    heavy_ath = eval_macro(gender=g_val, age=0.50, muscle=0.64 if is_female else 0.74, weight=0.72, proportions=0.52)
+    lean_ath = eval_macro(gender=g_val, age=0.50, muscle=0.50 if is_female else 0.54, weight=0.26, proportions=0.62)
 
-    # Official MakeHuman MacroTarget interpolation (exact bilinear/trilinear weights from MPFB2 targetservice.py!)
-    target_cache = {}
-    def get_t(rel):
-        if rel not in target_cache:
-            full = os.path.join(MPFB_DATA, "targets", rel)
-            target_cache[rel] = load_target_deltas(rel, n_verts) if os.path.exists(full) else np.zeros((n_verts, 3), dtype=np.float64)
-        return target_cache[rel]
-
-    def eval_macro(gender, age, muscle, weight, proportions=0.5):
-        # gender: 0=female, 1=male; age: 0.5=young, 1.0=old; muscle/weight/proportions in [0..1], 0.5=average
-        g_parts = [("female", 1.0 - gender), ("male", gender)]
-        a_parts = [("young", max(0.0, 1.0 - (age - 0.5) * 2.0)), ("old", max(0.0, (age - 0.5) * 2.0))]
-        m_parts = [("minmuscle", max(0.0, (0.5 - muscle) * 2.0)), ("averagemuscle", 1.0 - abs(muscle - 0.5) * 2.0), ("maxmuscle", max(0.0, (muscle - 0.5) * 2.0))]
-        w_parts = [("minweight", max(0.0, (0.5 - weight) * 2.0)), ("averageweight", 1.0 - abs(weight - 0.5) * 2.0), ("maxweight", max(0.0, (weight - 0.5) * 2.0))]
-        p_ideal = max(0.0, (proportions - 0.5) * 2.0)
-
-        out = base_np.copy()
-        for gn, gw in g_parts:
-            if gw < 0.005: continue
-            for an, aw in a_parts:
-                if aw < 0.005: continue
-                out += (gw * aw) * get_t(f"macrodetails/caucasian-{gn}-{an}.target.gz")
-                for mn, mw in m_parts:
-                    if mw < 0.005: continue
-                    for wn, ww in w_parts:
-                        if ww < 0.005: continue
-                        w_tot = gw * aw * mw * ww
-                        if w_tot < 0.005: continue
-                        out += w_tot * get_t(f"macrodetails/universal-{gn}-{an}-{mn}-{wn}.target.gz")
-                        if p_ideal > 0.005:
-                            out += (w_tot * p_ideal) * get_t(f"macrodetails/proportions/{gn}-{an}-{mn}-{wn}-idealproportions.target.gz")
-        return out
-
-    # Authentic realistic athletic proportions (toned Olympic V-taper, crisp definition, zero cartoon distortion!)
-    male_ath = eval_macro(gender=1.0, age=0.50, muscle=0.70, weight=0.40, proportions=0.65)
-    female_ath = eval_macro(gender=0.0, age=0.50, muscle=0.58, weight=0.40, proportions=0.64)
-    senior_ath = eval_macro(gender=1.0, age=0.88, muscle=0.44, weight=0.46, proportions=0.50)
-    heavy_ath = eval_macro(gender=1.0, age=0.50, muscle=0.74, weight=0.72, proportions=0.50)
-    lean_ath = eval_macro(gender=1.0, age=0.50, muscle=0.54, weight=0.26, proportions=0.62)
-
-    body_idxs = sorted(expand_ranges(vg_meta["body"]))
-    z_min = float(male_ath[body_idxs, 2].min())
-    z_max = float(male_ath[body_idxs, 2].max())
+    z_min = float(base_ath[body_idxs, 2].min())
+    z_max = float(base_ath[body_idxs, 2].max())
     scale_h = 1.800 / (z_max - z_min)
-    print(f"[Kinesis3D] Olympic male raw height={z_max - z_min:.4f}m -> scale {scale_h:.4f} -> 1.800m")
+    print(f"[Kinesis3D] Building NATIVE {sex_label} Olympic rig (raw height={z_max - z_min:.4f}m -> 1.800m)")
 
     def norm_coords(arr):
         out = arr.copy()
-        out[:, 2] -= z_min
-        out *= scale_h
+        lo = float(out[body_idxs, 2].min())
+        hi = float(out[body_idxs, 2].max())
+        s = 1.800 / max(1e-5, hi - lo)
+        out[:, 2] -= lo
+        out *= s
         out[:, 2] -= float(out[body_idxs, 2].min())
         return out
 
-    basis_coords = norm_coords(male_ath)
+    basis_coords = norm_coords(base_ath)
     morph_map = {
-        "Female": norm_coords(female_ath),
         "Senior": norm_coords(senior_ath),
         "Heavy": norm_coords(heavy_ath),
         "Lean": norm_coords(lean_ath),
     }
 
-    # Build 53-bone Armature
+    # Build 53-bone NATIVE Armature directly on basis_coords (0.000mm offset on elbows/wrists/hips!)
     arm_data = bpy.data.armatures.new("AthleteRig")
     arm_obj = bpy.data.objects.new("AthleteRig", arm_data)
     bpy.context.scene.collection.objects.link(arm_obj)
@@ -906,7 +907,7 @@ def main():
     }
     arm_obj["rigRestMeta"] = json.dumps(rig_meta)
 
-    # Create base AthleteBody first (needed for Cycles 3D AO baking + exact bisect_plane garment slicing!)
+    # Create base AthleteBody
     body_set = set(body_idxs)
     body_faces = [fi for fi, fv in enumerate(all_faces) if all(v in body_set for v in fv)]
     temp_mat = bpy.data.materials.new("TempMat")
@@ -930,11 +931,18 @@ def main():
     body_obj.data.materials.append(mat_skin)
     bpy.data.materials.remove(temp_mat)
 
-    # 1. RAZOR-STRAIGHT Compression Shorts via `bmesh.ops.bisect_plane` (0 boundary ripple!)
+    # 1. RAZOR-STRAIGHT Compression Shorts with extra hip-flexion crease clearance + tucked closed hem cuff!
     pelvis_z = float(bone_heads["pelvis"].z)
     knee_z = float(bone_heads["calf_l"].z)
     shorts_lo = knee_z + (pelvis_z - knee_z) * 0.45
-    shorts_hi = pelvis_z + 0.084
+    shorts_hi = pelvis_z + 0.088
+
+    def shorts_inflate(co, _n):
+        # Smooth +2.2mm extra clearance across anterior hip-flexion groin crease so skin NEVER bursts through on squats/sprints!
+        front = max(0.0, min(1.0, (-co.y - 0.02) / 0.08))
+        crease_z = math.exp(-((co.z - (pelvis_z - 0.05)) / 0.075) ** 2)
+        return 0.0052 + 0.0022 * front * crease_z
+
     shorts_obj = slice_garment_from_body(
         body_obj,
         "AthleteShorts",
@@ -942,46 +950,49 @@ def main():
         plane_cuts=[
             ((0, 0, shorts_hi), (0, 0, 1)),
             ((0, 0, shorts_lo), (0, 0, -1)),
-            ((0.25, 0, 0), (1, 0, 0)),
-            ((-0.25, 0, 0), (-1, 0, 0)),
+            ((0.26, 0, 0), (1, 0, 0)),
+            ((-0.26, 0, 0), (-1, 0, 0)),
         ],
-        inflate_m=0.0036,
+        inflate_fn=shorts_inflate,
         smooth_boundary=0,
+        add_hem_cuff=True,
     )
 
-    # 2. RAZOR-CLEAN HIGH-NECK ATHLETIC SPORTS CROP TOP (100% pure bisect_plane cuts -> ZERO sawtooth!)
-    sh_z = float(bone_heads["upperarm_l"].z)
-    neck_z = float(bone_heads["neck_01"].z)
-    top_lo = pelvis_z + 0.260
-    top_collar_z = neck_z - 0.062
+    garments = [body_obj, shorts_obj]
 
-    top_obj = slice_garment_from_body(
-        body_obj,
-        "FemaleSportsTop",
-        mat_fabric,
-        plane_cuts=[
-            ((0, 0, top_lo), (0, 0, -1)),
-            ((0, 0, top_collar_z), (0, 0, 1)),
-            # Clean diagonal athletic armhole sweeps from underarm up-and-inward toward outer collarbone!
-            ((0.132, 0, sh_z - 0.048), (0.88, 0.0, 0.47)),
-            ((-0.132, 0, sh_z - 0.048), (-0.88, 0.0, 0.47)),
-            ((0.175, 0, 0), (1, 0, 0)),
-            ((-0.175, 0, 0), (-1, 0, 0)),
-        ],
-        inflate_m=0.0038,
-        smooth_boundary=0,
-    )
+    # 2. Female High-Neck Athletic Crop Top (ONLY on native Female GLB — tailored hem cuff, zero floating edge!)
+    if is_female:
+        sh_z = float(bone_heads["upperarm_l"].z)
+        neck_z = float(bone_heads["neck_01"].z)
+        top_lo = pelvis_z + 0.250
+        top_collar_z = neck_z - 0.058
+
+        top_obj = slice_garment_from_body(
+            body_obj,
+            "FemaleSportsTop",
+            mat_fabric,
+            plane_cuts=[
+                ((0, 0, top_lo), (0, 0, -1)),
+                ((0, 0, top_collar_z), (0, 0, 1)),
+                ((0.128, 0, sh_z - 0.044), (0.88, 0.0, 0.47)),
+                ((-0.128, 0, sh_z - 0.044), (-0.88, 0.0, 0.47)),
+                ((0.170, 0, 0), (1, 0, 0)),
+                ((-0.170, 0, 0), (-1, 0, 0)),
+            ],
+            inflate_m=0.0052,
+            smooth_boundary=0,
+            add_hem_cuff=True,
+        )
+        garments.append(top_obj)
 
     # 3. FULL NATURAL ATHLETIC HAIR CAP (framing forehead + full temples above ears + nape, zero banding!)
     eye_z = 0.5 * (float(eye_l_c[2]) + float(eye_r_c[2]))
-    # Forehead hairline at eye_z+0.036, sweeping smoothly down temples (eye_z+0.002) to nape (eye_z-0.032)
     hair_plane_co = Vector((0.0, 0.0, eye_z + 0.002))
     hair_plane_no = Vector((0.0, -0.340, -0.940)).normalized()
 
     def hair_inflate(co, _n):
         dist_above = -(co - hair_plane_co).dot(hair_plane_no)
         t = max(0.0, min(1.0, dist_above / 0.088))
-        # Subtle extra volume at crown & front top for natural athletic haircut silhouette
         front_lift = 0.0055 * max(0.0, min(1.0, (-co.y + 0.03) / 0.11)) * (t ** 1.15)
         return 0.0024 + 0.0125 * (t ** 1.25) + front_lift
 
@@ -996,20 +1007,22 @@ def main():
         post_filter_fn=lambda f: abs(f.calc_center_median().x) < 0.098 and f.calc_center_median().z > eye_z - 0.050,
         inflate_fn=hair_inflate,
         smooth_boundary=2,
+        add_hem_cuff=False,
     )
+    garments.append(hair_cap_obj)
 
-    # Parent & bind all skinned meshes to Armature
-    for obj in [body_obj, shorts_obj, top_obj, hair_cap_obj]:
+    for obj in garments:
         mod = obj.modifiers.new(name="Armature", type="ARMATURE")
         mod.object = arm_obj
         obj.parent = arm_obj
 
-    build_female_ponytail(mat_hair, basis_coords, morph_map, vg_meta, arm_obj)
+    if is_female:
+        build_female_ponytail(mat_hair, basis_coords, morph_map, vg_meta, arm_obj)
 
     # Export clean GLB
-    print(f"[Kinesis3D] Exporting {OUT_GLB}...")
+    print(f"[Kinesis3D] Exporting {out_glb}...")
     bpy.ops.export_scene.gltf(
-        filepath=OUT_GLB,
+        filepath=out_glb,
         export_format="GLB",
         export_yup=True,
         export_apply=False,
@@ -1026,11 +1039,10 @@ def main():
         export_extras=True,
         export_animations=False,
     )
-    print(f"[Kinesis3D] SUCCESS! Wrote {OUT_GLB} ({os.path.getsize(OUT_GLB) / (1024 * 1024):.2f} MB)")
+    print(f"[Kinesis3D] SUCCESS! Wrote {out_glb} ({os.path.getsize(out_glb) / (1024 * 1024):.2f} MB)")
 
-    # Render BOTH Male & Female studio previews so we verify proportions, face, hair, and hems!
+    # Studio preview render
     scene = bpy.context.scene
-
     def add_light(name, loc, rot_deg, energy, color=(1, 1, 1), size=1.4):
         ld = bpy.data.lights.new(name, type="AREA")
         ld.energy, ld.color, ld.size = energy, color, size
@@ -1054,10 +1066,59 @@ def main():
     world = bpy.data.worlds.new("StudioWorld")
     world.node_tree.nodes["Background"].inputs[0].default_value = (0.015, 0.022, 0.036, 1.0)
     scene.world = world
+    render_preview(preview_path)
 
-    render_preview(PREVIEW_MALE, is_female=False)
-    render_preview(PREVIEW_FEMALE, is_female=True)
-    print(f"[Kinesis3D] Rendered Male & Female previews!")
+
+def main():
+    print("[Kinesis3D] Loading MPFB2 CC0 base mesh & true MakeHuman Olympic athletic targets...")
+    raw_verts, uvs, all_faces, all_face_uvs = parse_obj_raw(os.path.join(MPFB_DATA, "3dobjs", "base.obj"))
+    n_verts = len(raw_verts)
+    base_np = np.array([[v.x, v.y, v.z] for v in raw_verts], dtype=np.float64)
+
+    with open(os.path.join(MPFB_DATA, "mesh_metadata", "basemesh_vertex_groups.json"), "r") as fp:
+        vg_meta = json.load(fp)
+    with open(os.path.join(MPFB_DATA, "rigs", "standard", "rig.game_engine.json"), "r") as fp:
+        rig_spec = json.load(fp)
+    with open(os.path.join(MPFB_DATA, "rigs", "standard", "weights.game_engine.json"), "r") as fp:
+        weights_by_bone = json.load(fp)["weights"]
+
+    target_cache = {}
+    def get_t(rel):
+        if rel not in target_cache:
+            full = os.path.join(MPFB_DATA, "targets", rel)
+            target_cache[rel] = load_target_deltas(rel, n_verts) if os.path.exists(full) else np.zeros((n_verts, 3), dtype=np.float64)
+        return target_cache[rel]
+
+    def eval_macro(gender, age, muscle, weight, proportions=0.5):
+        g_parts = [("female", 1.0 - gender), ("male", gender)]
+        a_parts = [("young", max(0.0, 1.0 - (age - 0.5) * 2.0)), ("old", max(0.0, (age - 0.5) * 2.0))]
+        m_parts = [("minmuscle", max(0.0, (0.5 - muscle) * 2.0)), ("averagemuscle", 1.0 - abs(muscle - 0.5) * 2.0), ("maxmuscle", max(0.0, (muscle - 0.5) * 2.0))]
+        w_parts = [("minweight", max(0.0, (0.5 - weight) * 2.0)), ("averageweight", 1.0 - abs(weight - 0.5) * 2.0), ("maxweight", max(0.0, (weight - 0.5) * 2.0))]
+        p_ideal = max(0.0, (proportions - 0.5) * 2.0)
+
+        out = base_np.copy()
+        for gn, gw in g_parts:
+            if gw < 0.005: continue
+            for an, aw in a_parts:
+                if aw < 0.005: continue
+                out += (gw * aw) * get_t(f"macrodetails/caucasian-{gn}-{an}.target.gz")
+                for mn, mw in m_parts:
+                    if mw < 0.005: continue
+                    for wn, ww in w_parts:
+                        if ww < 0.005: continue
+                        w_tot = gw * aw * mw * ww
+                        if w_tot < 0.005: continue
+                        out += w_tot * get_t(f"macrodetails/universal-{gn}-{an}-{mn}-{wn}.target.gz")
+                        if p_ideal > 0.005:
+                            out += (w_tot * p_ideal) * get_t(f"macrodetails/proportions/{gn}-{an}-{mn}-{wn}-idealproportions.target.gz")
+        return out
+
+    body_idxs = sorted(expand_ranges(vg_meta["body"]))
+    raw_data = (eval_macro, uvs, all_faces, all_face_uvs, vg_meta, rig_spec, weights_by_bone, body_idxs)
+
+    build_rigged_athlete(False, OUT_GLB, PREVIEW_MALE, raw_data)
+    build_rigged_athlete(True, OUT_FEMALE_GLB, PREVIEW_FEMALE, raw_data)
+    print("[Kinesis3D] Built BOTH native Male & Female GLBs and previews!")
 
 
 if __name__ == "__main__":
