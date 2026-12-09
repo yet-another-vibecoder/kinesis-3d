@@ -87,8 +87,8 @@ interface PipOrbitState {
   dist: number;
 }
 
-const DEFAULT_KNEE_PIP_ORBIT: PipOrbitState = { az: 0.62, pol: 1.46, dist: 3.15 };
-const DEFAULT_SHOULDER_PIP_ORBIT: PipOrbitState = { az: -0.38, pol: 1.42, dist: 4.15 };
+const DEFAULT_KNEE_PIP_ORBIT: PipOrbitState = { az: 0.62, pol: 1.46, dist: 2.75 };
+const DEFAULT_SHOULDER_PIP_ORBIT: PipOrbitState = { az: -0.38, pol: 1.42, dist: 3.55 };
 const KNEE_PIP_TARGET = new THREE.Vector3(0, 1.15, 0);
 const SHOULDER_PIP_TARGET = new THREE.Vector3(-0.08, 1.22, 0);
 

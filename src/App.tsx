@@ -778,13 +778,13 @@ export function App() {
           <LoadLegend t={t} />
         </div>
 
-        {/* Floating Joint / Tissue Inspector (auto-docked left when right-side Live Joint Cards are active!) */}
+        {/* Floating Joint / Tissue Inspector (auto-docked left strictly below HUD/Legend when right-side Live Joint Cards are active!) */}
         {hasInspectorSelection && (
           <div
-            className={`pointer-events-none absolute z-30 max-w-[calc(100vw-24px)] max-h-[calc(100%-108px)] overflow-y-auto clinical-scroll rounded-xl ${
+            className={`pointer-events-none absolute z-30 max-w-[calc(100vw-24px)] overflow-y-auto clinical-scroll rounded-xl ${
               mode === 'whole-body' && showLiveJoints
-                ? 'left-3 bottom-2 lg:bottom-3'
-                : 'right-3 bottom-2 md:top-24 md:bottom-auto'
+                ? 'left-3 bottom-2 max-h-[calc(100%-108px)] md:top-[182px] md:bottom-2.5 md:max-h-none'
+                : 'right-3 bottom-2 max-h-[calc(100%-108px)] md:top-24 md:bottom-auto'
             }`}
           >
             <InspectorPanel

@@ -91,6 +91,7 @@ export const JointCalloutsOverlay = forwardRef<JointCalloutsHandle, JointCallout
       knBy: 310,
       shDisplaySide: 'right' as 'left' | 'right',
       knDisplaySide: 'right' as 'left' | 'right',
+      lastInspOpen: false,
     });
 
     const propsRef = useRef({ lang, visible, inspectorOpen, compUnit: t.controls.compUnit });
@@ -130,8 +131,10 @@ export const JointCalloutsOverlay = forwardRef<JointCalloutsHandle, JointCallout
 
           const sm = smoothRef.current;
           const maxRightEdge = Math.max(BADGE_W + 24, rightSafeX - 14);
-          const hudAvoidY = 158;
-          const bottomLimit = inspOpen ? Math.max(240, stageH - 235) : stageH - 64;
+          const hudAvoidY = 186;
+          const hudAvoidRightX = 372;
+          const inspectorRightX = 348;
+          const bottomLimit = stageH - 64;
 
           // Hysteresis for side switching so leader line doesn't chatter during symmetric gaits
           const pickSide = (
@@ -175,28 +178,39 @@ export const JointCalloutsOverlay = forwardRef<JointCalloutsHandle, JointCallout
           shLastSideRef.current = shPick.side;
           knLastSideRef.current = knPick.side;
 
-          // Compute clean non-overlapping target badge positions (preferring open dark space left of athlete)
-          const computeTargetX = (jx: number): number => {
+          // Compute clean non-overlapping target badge positions:
+          // - Prefer open dark space LEFT of athlete when clear of top-left HUD & Inspector.
+          // - Flip smoothly RIGHT of athlete if Inspector is docked left OR joint sits high next to top-left HUD!
+          const computeTargetX = (jx: number, jy: number): number => {
             const leftCandidate = jx - BADGE_W - 58;
+            const rightCandidate = Math.min(maxRightEdge - BADGE_W, jx + 56);
+            const rightHasRoom = rightCandidate >= jx + 28 && rightCandidate + BADGE_W <= maxRightEdge;
+
+            const leftHitsInspector = inspOpen && leftCandidate < inspectorRightX;
+            const leftHitsHud = leftCandidate < hudAvoidRightX && jy - BADGE_H * 0.5 < hudAvoidY;
+
+            if (leftHitsInspector || leftHitsHud) {
+              if (rightHasRoom) return rightCandidate;
+              if (inspOpen) return Math.max(inspectorRightX, Math.min(maxRightEdge - BADGE_W, rightCandidate));
+            }
             if (leftCandidate >= 14) {
               return Math.min(maxRightEdge - BADGE_W, leftCandidate);
             }
-            const rightCandidate = jx + 58;
-            if (rightCandidate + BADGE_W <= maxRightEdge) {
+            if (rightHasRoom) {
               return rightCandidate;
             }
             return Math.max(14, Math.min(maxRightEdge - BADGE_W, leftCandidate));
           };
 
-          const targetShBx = computeTargetX(shPick.tx);
+          const targetShBx = computeTargetX(shPick.tx, shPick.ty);
           let targetShBy = Math.max(16, Math.min(bottomLimit - BADGE_H * 2 - 16, shPick.ty - BADGE_H * 0.52));
-          if (targetShBx < 368 && targetShBy < hudAvoidY) {
+          if (targetShBx < hudAvoidRightX && targetShBy < hudAvoidY) {
             targetShBy = hudAvoidY;
           }
 
-          const targetKnBx = computeTargetX(knPick.tx);
+          const targetKnBx = computeTargetX(knPick.tx, knPick.ty);
           let targetKnBy = Math.max(16, Math.min(bottomLimit - BADGE_H, knPick.ty - BADGE_H * 0.45));
-          if (targetKnBx < 368 && targetKnBy < hudAvoidY) {
+          if (targetKnBx < hudAvoidRightX && targetKnBy < hudAvoidY) {
             targetKnBy = hudAvoidY;
           }
           // Enforce vertical separation ONLY when both Shoulder & Knee badges are visible & horizontally close
@@ -206,7 +220,9 @@ export const JointCalloutsOverlay = forwardRef<JointCalloutsHandle, JointCallout
             }
           }
 
-          if (!sm.init) {
+          const inspToggled = sm.lastInspOpen !== inspOpen;
+          sm.lastInspOpen = inspOpen;
+          if (!sm.init || inspToggled) {
             sm.shBx = targetShBx;
             sm.shBy = targetShBy;
             sm.knBx = targetKnBx;
@@ -215,8 +231,8 @@ export const JointCalloutsOverlay = forwardRef<JointCalloutsHandle, JointCallout
           } else {
             const shJump = Math.hypot(targetShBx - sm.shBx, targetShBy - sm.shBy);
             const knJump = Math.hypot(targetKnBx - sm.knBx, targetKnBy - sm.knBy);
-            const kSh = shJump > 200 ? 0.42 : 0.18;
-            const kKn = knJump > 200 ? 0.42 : 0.18;
+            const kSh = shJump > 180 ? 1.0 : 0.22;
+            const kKn = knJump > 180 ? 1.0 : 0.22;
             sm.shBx += (targetShBx - sm.shBx) * kSh;
             sm.shBy += (targetShBy - sm.shBy) * kSh;
             sm.knBx += (targetKnBx - sm.knBx) * kKn;

@@ -63,13 +63,13 @@ export function InspectorPanel({
     const rightColor = getLoadColorHex(j.rightLevel);
 
     return (
-      <div className="pointer-events-auto w-full max-w-[330px] bg-[#0d131f]/95 backdrop-blur-md border border-cyan-500/35 rounded-xl p-3 shadow-2xl text-xs">
-        <div className="flex items-start justify-between gap-2 pb-2 border-b border-slate-800">
+      <div className="pointer-events-auto w-full max-w-[322px] bg-[#0d131f]/95 backdrop-blur-md border border-cyan-500/35 rounded-xl p-2.5 shadow-2xl text-xs">
+        <div className="flex items-start justify-between gap-2 pb-1.5 border-b border-slate-800">
           <div>
             <div className="text-[10px] text-cyan-400 uppercase tracking-wider font-semibold">
               {t.inspector.titleJoint}
             </div>
-            <div className="text-sm font-bold text-slate-100 mt-0.5">
+            <div className="text-[13px] font-bold text-slate-100 leading-tight mt-0.5">
               {t.joints[j.id]}
             </div>
           </div>
@@ -79,14 +79,14 @@ export function InspectorPanel({
             aria-label={t.inspector.close}
             className="p-1 rounded-md text-slate-400 hover:text-slate-200 hover:bg-slate-800 cursor-pointer"
           >
-            <X className="w-4 h-4" />
+            <X className="w-3.5 h-3.5" />
           </button>
         </div>
 
         {/* Left vs Right Bars */}
-        <div className="space-y-2 mt-2.5">
+        <div className="space-y-1.5 mt-2">
           <div>
-            <div className="flex justify-between text-[11px] mb-1">
+            <div className="flex justify-between text-[10.5px] mb-0.5">
               <span className="text-slate-300">{t.inspector.leftSide}</span>
               <span style={{ color: leftColor }} className="font-semibold">
                 {getLoadSymbol(j.leftLevel)} {j.leftPct}%
@@ -100,7 +100,7 @@ export function InspectorPanel({
             </div>
           </div>
           <div>
-            <div className="flex justify-between text-[11px] mb-1">
+            <div className="flex justify-between text-[10.5px] mb-0.5">
               <span className="text-slate-300">{t.inspector.rightSide}</span>
               <span style={{ color: rightColor }} className="font-semibold">
                 {getLoadSymbol(j.rightLevel)} {j.rightPct}%
@@ -115,27 +115,27 @@ export function InspectorPanel({
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-2 mt-2.5">
-          <div className="bg-[#0b0f17] rounded-lg px-2.5 py-1.5 border border-slate-800">
-            <div className="text-[10px] text-slate-400">{t.inspector.torque}</div>
-            <div className="font-semibold text-slate-100">
+        <div className="grid grid-cols-2 gap-1.5 mt-2">
+          <div className="bg-[#0b0f17] rounded-lg px-2 py-1 border border-slate-800">
+            <div className="text-[9.5px] text-slate-400">{t.inspector.torque}</div>
+            <div className="text-[11.5px] font-semibold text-slate-100">
               {j.torqueNm} {t.controls.torqueUnit}
             </div>
           </div>
-          <div className="bg-[#0b0f17] rounded-lg px-2.5 py-1.5 border border-slate-800">
-            <div className="text-[10px] text-slate-400">{t.inspector.compression}</div>
-            <div className="font-semibold text-slate-100">
+          <div className="bg-[#0b0f17] rounded-lg px-2 py-1 border border-slate-800">
+            <div className="text-[9.5px] text-slate-400">{t.inspector.compression}</div>
+            <div className="text-[11.5px] font-semibold text-slate-100">
               {j.compressionKn} {t.controls.compUnit}
             </div>
           </div>
         </div>
 
-        <div className="mt-2.5 space-y-1.5 text-[11px] leading-relaxed">
+        <div className="mt-2 space-y-1.5 text-[10.5px] leading-snug">
           <div>
             <span className="text-cyan-400 font-semibold">{t.inspector.biomechanics}: </span>
             <span className="text-slate-300">{advice.explanation}</span>
           </div>
-          <div className="bg-cyan-500/10 border border-cyan-500/25 rounded-lg p-2 text-slate-200">
+          <div className="bg-cyan-500/10 border border-cyan-500/25 rounded-lg p-1.5 text-slate-200">
             <span className="text-cyan-300 font-semibold">{t.inspector.prevention}: </span>
             {advice.recommendation}
           </div>
