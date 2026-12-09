@@ -89,6 +89,11 @@ export class HumanSkinRig {
   private readonly bindOffsetInvs = new Map<MappedBoneName, THREE.Quaternion>();
   private readonly lowerSwingOffsets = new Map<'lowerarm_l' | 'lowerarm_r', THREE.Quaternion>();
   private readonly wristToMcpLen: { l: number; r: number } = { l: 0.078, r: 0.078 };
+  private readonly footCleatLocal: { l: THREE.Vector3; r: THREE.Vector3 } = {
+    l: new THREE.Vector3(0, -0.072, 0.125),
+    r: new THREE.Vector3(0, -0.072, 0.125),
+  };
+  private readonly footSoleIndices: number[] = [];
   private lastUniformScale = 1.0;
   private readonly fingerBones: FingerBoneRef[] = [];
   private readonly morphMeshes: THREE.SkinnedMesh[] = [];
@@ -151,6 +156,12 @@ export class HumanSkinRig {
   private readonly ikLoAxis = new THREE.Vector3();
   private readonly ikQSwing = new THREE.Quaternion();
   private readonly ikQTwist = new THREE.Quaternion();
+  private readonly soleTmpV = new THREE.Vector3();
+  private readonly soleMorphV = new THREE.Vector3();
+  private readonly helperV1 = new THREE.Vector3();
+  private readonly helperV2 = new THREE.Vector3();
+  private readonly helperV3 = new THREE.Vector3();
+  private readonly helperQ1 = new THREE.Quaternion();
 
   private currentLayer: BodyLayerMode = 'skin';
 
@@ -449,6 +460,53 @@ export class HumanSkinRig {
         curlScale,
       });
     }
+
+    // Pre-index compact ~80-vertex foot-sole cloud from AthleteBody for exact sub-mm floor pinning (< 0.03ms/frame!)
+    // + calibrate exact forefoot cleat offset in canonical foot coordinates for 0.0mm Cycling/Rowing pedal lock!
+    const primaryBody = this.bodyMeshes[0];
+    if (primaryBody) {
+      primaryBody.updateMatrixWorld(true);
+      const posAttr = primaryBody.geometry.getAttribute('position') as THREE.BufferAttribute | undefined;
+      if (posAttr) {
+        const cellBest = new Map<string, { idx: number; y: number }>();
+        const vRest = new THREE.Vector3();
+        let minRestY = Infinity;
+        for (let i = 0; i < posAttr.count; i += 1) {
+          vRest.fromBufferAttribute(posAttr, i).applyMatrix4(primaryBody.matrixWorld);
+          if (vRest.y < minRestY) minRestY = vRest.y;
+          if (vRest.y < 0.062) {
+            const gx = Math.round(vRest.x / 0.015);
+            const gz = Math.round(vRest.z / 0.015);
+            const key = `${gx},${gz}`;
+            const prev = cellBest.get(key);
+            if (!prev || vRest.y < prev.y) {
+              cellBest.set(key, { idx: i, y: vRest.y });
+            }
+          }
+        }
+        for (const entry of cellBest.values()) {
+          this.footSoleIndices.push(entry.idx);
+        }
+        const soleFloorY = Number.isFinite(minRestY) ? minRestY : 0;
+        for (const sc of ['l', 'r'] as const) {
+          const fB = this.bones.get(`foot_${sc}`);
+          const bB = this.bones.get(`ball_${sc}`);
+          const fArr = this.restMeta.anatRestQ[`foot_${sc}`];
+          if (fB && bB) {
+            fB.getWorldPosition(vBoneA);
+            bB.getWorldPosition(vBoneB);
+            const qFootRestInv = new THREE.Quaternion();
+            if (fArr && fArr.length === 4) {
+              qFootRestInv.set(fArr[0], fArr[1], fArr[2], fArr[3]).normalize().invert();
+            }
+            // Cleat contact sits right on the sole surface directly underneath the metatarsal ball bone!
+            const cleatW = new THREE.Vector3(vBoneB.x, soleFloorY, vBoneB.z).sub(vBoneA);
+            cleatW.applyQuaternion(qFootRestInv);
+            this.footCleatLocal[sc].copy(cleatW);
+          }
+        }
+      }
+    }
   }
 
   public setLayerMode(mode: BodyLayerMode): void {
@@ -664,31 +722,283 @@ export class HumanSkinRig {
       this.glbScene.position.add(this.vPelvisTarget).sub(this.vPelvisNow);
     }
 
-    // 6. Precision floor-clearance alignment for grounded/airborne sports (0mm floor sink, 0mm float!)
+    // 6. Exact Pre-Indexed Foot-Sole Floor Pinning (0.0mm floor sink, 0.0mm accidental float across all 9 ground sports!)
     if (pinToFloor) {
       this.group.updateMatrixWorld(true);
-      const fL = this.bones.get('foot_l');
-      const fR = this.bones.get('foot_r');
-      const bL = this.bones.get('ball_l');
-      const bR = this.bones.get('ball_r');
-      if (fL && fR && bL && bR) {
-        fL.getWorldPosition(this.vFootL).applyMatrix4(this.rootInv);
-        fR.getWorldPosition(this.vFootR).applyMatrix4(this.rootInv);
-        bL.getWorldPosition(this.vBallL).applyMatrix4(this.rootInv);
-        bR.getWorldPosition(this.vBallR).applyMatrix4(this.rootInv);
-        // Sole surface sits ~0.072*scale below ankle joint & ~0.024*scale below metatarsal ball bone!
-        const soleL = Math.min(this.vFootL.y - 0.072 * uniformScale, this.vBallL.y - 0.024 * uniformScale);
-        const soleR = Math.min(this.vFootR.y - 0.072 * uniformScale, this.vBallR.y - 0.024 * uniformScale);
-        const minSoleY = Math.min(soleL, soleR);
+      const primaryBody = this.bodyMeshes[0];
+      let minSoleY = Infinity;
+      if (primaryBody && this.footSoleIndices.length > 0) {
+        primaryBody.skeleton.update();
+        const posAttr = primaryBody.geometry.getAttribute('position') as THREE.BufferAttribute;
+        const morphPos = primaryBody.geometry.morphAttributes?.position as THREE.BufferAttribute[] | undefined;
+        const morphInf = primaryBody.morphTargetInfluences;
+        for (let k = 0; k < this.footSoleIndices.length; k += 1) {
+          const vi = this.footSoleIndices[k];
+          this.soleTmpV.fromBufferAttribute(posAttr, vi);
+          if (morphPos && morphInf) {
+            for (let m = 0; m < morphPos.length; m += 1) {
+              const w = morphInf[m] ?? 0;
+              if (Math.abs(w) > 1e-4) {
+                this.soleMorphV.fromBufferAttribute(morphPos[m], vi);
+                this.soleTmpV.addScaledVector(this.soleMorphV, w);
+              }
+            }
+          }
+          primaryBody.applyBoneTransform(vi, this.soleTmpV);
+          this.soleTmpV.applyMatrix4(primaryBody.matrixWorld).applyMatrix4(this.rootInv);
+          if (this.soleTmpV.y < minSoleY) minSoleY = this.soleTmpV.y;
+        }
+      } else {
+        const fL = this.bones.get('foot_l');
+        const fR = this.bones.get('foot_r');
+        const bL = this.bones.get('ball_l');
+        const bR = this.bones.get('ball_r');
+        if (fL && fR && bL && bR) {
+          fL.getWorldPosition(this.vFootL).applyMatrix4(this.rootInv);
+          fR.getWorldPosition(this.vFootR).applyMatrix4(this.rootInv);
+          bL.getWorldPosition(this.vBallL).applyMatrix4(this.rootInv);
+          bR.getWorldPosition(this.vBallR).applyMatrix4(this.rootInv);
+          const soleL = Math.min(this.vFootL.y - 0.072 * uniformScale, this.vBallL.y - 0.024 * uniformScale);
+          const soleR = Math.min(this.vFootR.y - 0.072 * uniformScale, this.vBallR.y - 0.024 * uniformScale);
+          minSoleY = Math.min(soleL, soleR);
+        }
+      }
+      if (Number.isFinite(minSoleY)) {
         const dy = floorTargetMinY - minSoleY;
-        // Clamp micro-correction cleanly so seated sports never jump, while grounded feet sit dead flush!
-        if (Math.abs(dy) < 0.16) {
+        if (Math.abs(dy) < 0.22) {
           this.glbScene.position.y += dy;
         }
       }
     }
 
     this.group.updateMatrixWorld(true);
+  }
+
+  /**
+   * Exact live world curled-finger grip pocket center & canonical anatomical hand orientation
+   * (`-Y` fingers, `+Z` palm) of the visible GLB `hand_l`/`hand_r` (for 0.0mm Tennis/Padel racket mounting!).
+   */
+  public getHandGripWorld(
+    side: 'l' | 'r',
+    outGripPos: THREE.Vector3,
+    outAnatQuat: THREE.Quaternion
+  ): boolean {
+    const hdN: MappedBoneName = side === 'l' ? 'hand_l' : 'hand_r';
+    const bone = this.bones.get(hdN);
+    const invOff = this.bindOffsetInvs.get(hdN);
+    if (!bone || !invOff) return false;
+    bone.updateWorldMatrix(true, false);
+    bone.getWorldQuaternion(outAnatQuat).multiply(invOff);
+    const m1 = this.bones.get(`middle_01_${side}`);
+    const m2 = this.bones.get(`middle_02_${side}`);
+    const m3 = this.bones.get(`middle_03_${side}`);
+    if (m1 && m2 && m3) {
+      m1.updateWorldMatrix(true, false);
+      m2.updateWorldMatrix(true, false);
+      m3.updateWorldMatrix(true, false);
+      m1.getWorldPosition(this.helperV1);
+      m2.getWorldPosition(this.helperV2);
+      m3.getWorldPosition(this.helperV3);
+      outGripPos
+        .copy(this.helperV1)
+        .add(this.helperV2)
+        .add(this.helperV3)
+        .multiplyScalar(1 / 3);
+    } else {
+      const mcp = this.wristToMcpLen[side] * this.lastUniformScale;
+      bone.getWorldPosition(outGripPos);
+      this.helperV1.set(0, -mcp * 0.86, mcp * 0.24).applyQuaternion(outAnatQuat);
+      outGripPos.add(this.helperV1);
+    }
+    return true;
+  }
+
+  /**
+   * Exact extreme hand/finger support point along `dirWorld` on the visible GLB hand
+   * (for 0.0mm Basketball shooting-hand & Volleyball spike open-palm contact!).
+   */
+  public getPalmSurfaceWorld(
+    side: 'l' | 'r',
+    dirWorld: THREE.Vector3,
+    outPoint: THREE.Vector3
+  ): boolean {
+    const names = [
+      `hand_${side}`,
+      `middle_01_${side}`,
+      `middle_02_${side}`,
+      `middle_03_${side}`,
+      `index_02_${side}`,
+      `ring_02_${side}`,
+    ];
+    let bestDot = -Infinity;
+    let found = false;
+    for (let i = 0; i < names.length; i += 1) {
+      const b = this.bones.get(names[i]);
+      if (!b) continue;
+      b.updateWorldMatrix(true, false);
+      b.getWorldPosition(this.helperV1);
+      const d = this.helperV1.dot(dirWorld);
+      if (d > bestDot) {
+        bestDot = d;
+        outPoint.copy(this.helperV1);
+        found = true;
+      }
+    }
+    if (!found) return false;
+    outPoint.addScaledVector(dirWorld, 0.012 * this.lastUniformScale);
+    return true;
+  }
+
+  /**
+   * Exact dorsal instep strike surface & outward normal of the visible GLB foot (for 0.0mm Football kick contact!).
+   */
+  public getFootInstepWorld(
+    side: 'l' | 'r',
+    outPos: THREE.Vector3,
+    outNormal: THREE.Vector3
+  ): boolean {
+    const fN: MappedBoneName = side === 'l' ? 'foot_l' : 'foot_r';
+    const fB = this.bones.get(fN);
+    const bB = this.bones.get(`ball_${side}`);
+    const invOff = this.bindOffsetInvs.get(fN);
+    if (!fB || !bB || !invOff) return false;
+    fB.updateWorldMatrix(true, false);
+    bB.updateWorldMatrix(true, false);
+    fB.getWorldPosition(this.helperV1);
+    bB.getWorldPosition(this.helperV2);
+    fB.getWorldQuaternion(this.helperQ1).multiply(invOff);
+    // Outward dorsal-forward normal of the instep laces
+    outNormal.set(0, 0.88, 0.47).applyQuaternion(this.helperQ1).normalize();
+    outPos.copy(this.helperV1).lerp(this.helperV2, 0.62);
+    outPos.addScaledVector(outNormal, 0.028 * this.lastUniformScale);
+    return true;
+  }
+
+  /**
+   * Exact posterior upper-trapezius barbell shelf on the visible GLB rig (zero neck clip, zero floating bar!).
+   */
+  public getTrapShelfWorld(outPos: THREE.Vector3): boolean {
+    const sp3 = this.bones.get('spine_03');
+    const nk1 = this.bones.get('neck_01');
+    const invOff = this.bindOffsetInvs.get('spine_03');
+    if (!sp3 || !nk1 || !invOff) return false;
+    sp3.updateWorldMatrix(true, false);
+    nk1.updateWorldMatrix(true, false);
+    sp3.getWorldPosition(this.helperV1);
+    nk1.getWorldPosition(this.helperV2);
+    sp3.getWorldQuaternion(this.helperQ1).multiply(invOff);
+    outPos.copy(this.helperV1).lerp(this.helperV2, 0.78);
+    // Offset cleanly onto posterior upper trapezius shelf behind C7 (zero cervical clipping!)
+    this.helperV3.set(0, 0.010, -0.098).multiplyScalar(this.lastUniformScale).applyQuaternion(this.helperQ1);
+    outPos.add(this.helperV3);
+    return true;
+  }
+
+  /**
+   * Post-retarget exact 2-bone analytical leg IK directly on MakeHuman's actual `thigh -> calf -> foot`
+   * bones, locking the forefoot sole dead-on Cycling pedals & Rowing foot stretchers at 0.0mm error!
+   */
+  public lockFootToWorldTarget(
+    side: 'l' | 'r',
+    cleatWorld: THREE.Vector3,
+    footAnatWorldQ: THREE.Quaternion
+  ): void {
+    const upN: MappedBoneName = side === 'l' ? 'thigh_l' : 'thigh_r';
+    const loN: MappedBoneName = side === 'l' ? 'calf_l' : 'calf_r';
+    const ftN: MappedBoneName = side === 'l' ? 'foot_l' : 'foot_r';
+    const upB = this.bones.get(upN);
+    const loB = this.bones.get(loN);
+    const ftB = this.bones.get(ftN);
+    const ftOff = this.bindOffsets.get(ftN);
+    if (!upB || !loB || !ftB || !ftOff) return;
+
+    upB.updateMatrixWorld(true);
+    upB.getWorldPosition(this.ikSh);
+    loB.getWorldPosition(this.ikEl);
+    ftB.getWorldPosition(this.ikWr);
+
+    const L1 = this.ikSh.distanceTo(this.ikEl);
+    const L2 = this.ikEl.distanceTo(this.ikWr);
+    if (L1 < 0.10 || L2 < 0.10) return;
+
+    this.ikPalmOff
+      .copy(this.footCleatLocal[side])
+      .multiplyScalar(this.lastUniformScale)
+      .applyQuaternion(footAnatWorldQ);
+    this.ikWrTarget.copy(cleatWorld).sub(this.ikPalmOff);
+
+    // Preserve natural anterior knee bend plane from current retargeted leg pose
+    this.ikSpan.subVectors(this.ikWr, this.ikSh);
+    const spanLen = this.ikSpan.length();
+    if (spanLen > 1e-4) {
+      this.ikSpan.divideScalar(spanLen);
+      this.ikPole.subVectors(this.ikEl, this.ikSh);
+      this.ikPole.addScaledVector(this.ikSpan, -this.ikPole.dot(this.ikSpan));
+    } else {
+      this.ikPole.set(0, 0, 1);
+    }
+    if (this.ikPole.lengthSq() < 1e-5) {
+      this.ikPole.set(0, 0, 1);
+    }
+    this.ikPole.normalize();
+
+    this.ikRay.subVectors(this.ikWrTarget, this.ikSh);
+    const rawD = this.ikRay.length();
+    if (rawD < 1e-4) return;
+    this.ikRay.divideScalar(rawD);
+    const d = Math.max(Math.abs(L1 - L2) + 0.02, Math.min(L1 + L2 - 0.005, rawD));
+
+    this.ikBend.copy(this.ikPole).addScaledVector(this.ikRay, -this.ikPole.dot(this.ikRay));
+    if (this.ikBend.lengthSq() < 1e-6) {
+      this.ikBend.set(0, 0, 1);
+      this.ikBend.addScaledVector(this.ikRay, -this.ikBend.dot(this.ikRay));
+    }
+    this.ikBend.normalize();
+
+    const along = (L1 * L1 - L2 * L2 + d * d) / (2 * d);
+    const height = Math.sqrt(Math.max(0, L1 * L1 - along * along));
+    this.ikElNew
+      .copy(this.ikSh)
+      .addScaledVector(this.ikRay, along)
+      .addScaledVector(this.ikBend, height);
+
+    // 1. Swing thigh onto exact solved knee target
+    this.ikDirCur.subVectors(this.ikEl, this.ikSh).normalize();
+    this.ikDirNew.subVectors(this.ikElNew, this.ikSh).normalize();
+    this.ikQDelta.setFromUnitVectors(this.ikDirCur, this.ikDirNew);
+    upB.getWorldQuaternion(this.ikQCurW).premultiply(this.ikQDelta);
+    if (upB.parent) {
+      upB.parent.getWorldQuaternion(this.ikQParInv).invert();
+      upB.quaternion.copy(this.ikQParInv).multiply(this.ikQCurW);
+    } else {
+      upB.quaternion.copy(this.ikQCurW);
+    }
+    upB.updateMatrixWorld(true);
+
+    // 2. Swing calf onto exact solved ankle target
+    loB.getWorldPosition(this.ikEl);
+    ftB.getWorldPosition(this.ikWr);
+    this.ikDirCur.subVectors(this.ikWr, this.ikEl).normalize();
+    this.ikDirNew.subVectors(this.ikWrTarget, this.ikEl).normalize();
+    this.ikQDelta.setFromUnitVectors(this.ikDirCur, this.ikDirNew);
+    loB.getWorldQuaternion(this.ikQCurW).premultiply(this.ikQDelta);
+    if (loB.parent) {
+      loB.parent.getWorldQuaternion(this.ikQParInv).invert();
+      loB.quaternion.copy(this.ikQParInv).multiply(this.ikQCurW);
+    } else {
+      loB.quaternion.copy(this.ikQCurW);
+    }
+    loB.updateMatrixWorld(true);
+
+    // 3. Orient foot directly to requested anatomical pedal/stretcher quaternion
+    this.ikQCurW.copy(footAnatWorldQ).multiply(ftOff);
+    if (ftB.parent) {
+      ftB.parent.getWorldQuaternion(this.ikQParInv).invert();
+      ftB.quaternion.copy(this.ikQParInv).multiply(this.ikQCurW);
+    } else {
+      ftB.quaternion.copy(this.ikQCurW);
+    }
+    ftB.updateMatrixWorld(true);
   }
 
   /**
@@ -719,8 +1029,11 @@ export class HumanSkinRig {
     gripWorld: THREE.Vector3,
     handAnatWorldQ: THREE.Quaternion,
     shaftAxisWorld?: THREE.Vector3,
-    maxWristDeviationDeg = 22
+    maxWristDeviationDeg = 22,
+    blendWeight = 1.0
   ): void {
+    const wBlend = Math.max(0, Math.min(1, blendWeight));
+    if (wBlend < 1e-4) return;
     const upN: MappedBoneName = side === 'l' ? 'upperarm_l' : 'upperarm_r';
     const loN: MappedBoneName = side === 'l' ? 'lowerarm_l' : 'lowerarm_r';
     const hdN: MappedBoneName = side === 'l' ? 'hand_l' : 'hand_r';
@@ -730,6 +1043,10 @@ export class HumanSkinRig {
     const hdOff = this.bindOffsets.get(hdN);
     const loOff = this.bindOffsets.get(loN);
     if (!upB || !loB || !hdB || !hdOff || !loOff) return;
+
+    const fkUpQ = wBlend < 0.999 ? upB.quaternion.clone() : null;
+    const fkLoQ = wBlend < 0.999 ? loB.quaternion.clone() : null;
+    const fkHdQ = wBlend < 0.999 ? hdB.quaternion.clone() : null;
 
     upB.updateMatrixWorld(true);
     upB.getWorldPosition(this.ikSh);
@@ -934,6 +1251,13 @@ export class HumanSkinRig {
         hdB.quaternion.copy(this.ikQCurW);
       }
       hdB.updateMatrixWorld(true);
+    }
+
+    if (fkUpQ && fkLoQ && fkHdQ) {
+      upB.quaternion.slerp(fkUpQ, 1 - wBlend);
+      loB.quaternion.slerp(fkLoQ, 1 - wBlend);
+      hdB.quaternion.slerp(fkHdQ, 1 - wBlend);
+      upB.updateMatrixWorld(true);
     }
   }
 

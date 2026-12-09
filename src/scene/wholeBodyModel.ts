@@ -2950,9 +2950,9 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
   padelButt.position.set(0, -0.195, 0);
   padelGroup.add(padelButt);
 
-  const padelLanyard = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.032, 0.0028, 6, 18)), padelAccentMat);
-  padelLanyard.position.set(0, -0.228, 0);
-  padelLanyard.rotation.y = Math.PI / 4;
+  const padelLanyard = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.025, 0.0026, 6, 18)), padelAccentMat);
+  padelLanyard.position.set(0, -0.208, 0.004);
+  padelLanyard.rotation.set(0.28, Math.PI / 4, -0.35);
   padelGroup.add(padelLanyard);
 
   // Iconic open-heart padel throat bridge
@@ -3235,6 +3235,15 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
   const postLockShaftWorld = new THREE.Vector3();
   const postLockHandQL = new THREE.Quaternion();
   const postLockHandQR = new THREE.Quaternion();
+  const postLockFootQ = new THREE.Quaternion();
+  const postLockCleatW = new THREE.Vector3();
+  const propGripWorld = new THREE.Vector3();
+  const propHandWorldQ = new THREE.Quaternion();
+  const supportDirWorld = new THREE.Vector3();
+  const supportPtWorld = new THREE.Vector3();
+  const instepPosW = new THREE.Vector3();
+  const instepNormW = new THREE.Vector3();
+  const trapShelfWorld = new THREE.Vector3();
   const gloveWorldPos = new THREE.Vector3();
   const gloveWorldQ = new THREE.Quaternion();
   const rootQuatInv = new THREE.Quaternion();
@@ -3584,8 +3593,8 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
   };
 
   /**
-   * Synchronizes any rigid world-frame hand-held prop (Tennis, Padel, or Golf club) directly from its hand socket,
-   * preserving exact orthonormal dimensions regardless of non-uniform anthropometry scaling!
+   * Synchronizes any rigid world-frame hand-held prop (Tennis or Padel) directly onto the visible GLB
+   * curled-finger grip pocket (falling back cleanly to procedural `handAnchor` if GLB isn't visible).
    */
   const syncRigidHandProp = (
     propGroup: THREE.Group,
@@ -3595,6 +3604,21 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
   ) => {
     root.updateMatrixWorld(true);
     rootInv.copy(root.matrixWorld).invert();
+    const activeRig = getActiveSkinRig(activeIsFemale);
+    if (
+      activeRig &&
+      activeRig.group.visible &&
+      activeRig.getHandGripWorld('r', propGripWorld, propHandWorldQ)
+    ) {
+      root.getWorldQuaternion(rootQuatInv).invert();
+      ikTargetW.copy(propGripWorld).applyMatrix4(rootInv);
+      propGroup.quaternion.copy(rootQuatInv).multiply(propHandWorldQ).multiply(socket.quaternion);
+      tmpV2.set(0, 1, 0).applyQuaternion(propGroup.quaternion);
+      propGroup.position.copy(ikTargetW).addScaledVector(tmpV2, handleOffsetAlongY);
+      propGroup.updateMatrixWorld(true);
+      return;
+    }
+
     racketMat.multiplyMatrices(rootInv, socket.matrixWorld);
     racketLin.setFromMatrix4(racketMat);
     racketLinInvT.copy(racketLin).invert().transpose();
@@ -3609,6 +3633,22 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
     propGroup.position.copy(ikTargetW).addScaledVector(tmpV2, handleOffsetAlongY);
     propGroup.quaternion.setFromRotationMatrix(ikBasis.makeBasis(tmpV1, tmpV2, tmpV3));
     propGroup.updateMatrixWorld(true);
+  };
+
+  /**
+   * Computes exact right-hand support surface along `dirRoot` on the visible GLB athlete hand
+   * (falling back cleanly to procedural right hand when GLB skin rig isn't active).
+   */
+  const getVisibleRightHandSupport = (dirRoot: THREE.Vector3, outRoot: THREE.Vector3) => {
+    const activeRig = getActiveSkinRig(activeIsFemale);
+    if (activeRig && activeRig.group.visible) {
+      supportDirWorld.copy(dirRoot).transformDirection(root.matrixWorld).normalize();
+      if (activeRig.getPalmSurfaceWorld('r', supportDirWorld, supportPtWorld)) {
+        outRoot.copy(supportPtWorld).applyMatrix4(rootInv);
+        return;
+      }
+    }
+    findHandSupportPoint(rightHandSurfaceMeshes, dirRoot, rootInv, outRoot);
   };
 
   /**
@@ -3866,7 +3906,7 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
       const wFin = Math.min(1, Math.max(0, (armPhiRad - 42 * D) / (66 * D)));
       tmpV1.set(
         golfShL.x + 0.18 * T,
-        golfShL.y + 0.21 * H,
+        golfShL.y + 0.16 * H,
         golfShL.z + 0.28 * T
       );
       golfP.lerp(tmpV1, wFin * 0.78);
@@ -4219,7 +4259,11 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
     const isFemale = derived.sex === 'female';
     const graying = derived.ageGraying;
     const muscleVol = (isFemale ? 0.87 : 1.04) * derived.ageMuscleFactor;
-    const anthKey = `${H.toFixed(4)}|${T.toFixed(4)}|${W.toFixed(4)}|${derived.shoulderWidthScale.toFixed(4)}|${derived.sex}|${derived.ageKyphosisRad.toFixed(3)}`;
+    applyLayerVisibility(bodyLayer, isFemale);
+    const cacheSkinRig = getActiveSkinRig(isFemale);
+    const skinTag =
+      cacheSkinRig && cacheSkinRig.group.visible ? (isFemale ? 'glbF' : 'glbM') : 'proc';
+    const anthKey = `${H.toFixed(4)}|${T.toFixed(4)}|${W.toFixed(4)}|${derived.shoulderWidthScale.toFixed(4)}|${derived.sex}|${derived.ageKyphosisRad.toFixed(3)}|${skinTag}`;
 
     // Live Age & Sex Visual Morphing (hair & brow graying, skin maturity, subtle bone aging)
     hairMat.color.copy(isFemale ? hairFemaleYoung : hairMaleYoung).lerp(hairSilver, graying);
@@ -4228,7 +4272,7 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
     headSkinMat.roughness = 0.48 + graying * 0.10;
     boneMat.color.copy(boneYoung).lerp(boneAged, graying * 0.85);
 
-    // Cache exact profile-dependent contact landmarks whenever anthropometry changes
+    // Cache exact profile-dependent contact landmarks directly on the active visible rig whenever anthropometry/rig changes
     if (metrics.sportId === 'tennis' && cachedTennisAnthKey !== anthKey) {
       cachedTennisAnthKey = anthKey;
       const impactPose = evaluateSportPose('tennis', 0.54, H);
@@ -4238,7 +4282,12 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
       rootInv.copy(root.matrixWorld).invert();
       const lMin = minFootY(leftLeg, rootInv, leftSoleWorld);
       const rMin = minFootY(rightLeg, rootInv, rightSoleWorld);
-      bodyScaleGroup.position.y = 0.002001 - Math.min(lMin, rMin);
+      const liftT = 0.002001 - Math.min(lMin, rMin);
+      bodyScaleGroup.position.y = liftT;
+      if (cacheSkinRig && cacheSkinRig.group.visible) {
+        root.updateMatrixWorld(true);
+        cacheSkinRig.syncFromProcedural(sourcePivots, derived, impactPose.leftHandGrip, impactPose.rightHandGrip, 0.002001, true, false);
+      }
       syncRigidHandProp(racketGroup, racketSocket, rightArm.handAnchor, 0.160);
       cachedTennisImpact.set(0, 0.270, 0.0374).applyMatrix4(racketGroup.matrixWorld).applyMatrix4(rootInv);
     } else if (metrics.sportId === 'padel' && cachedPadelAnthKey !== anthKey) {
@@ -4251,6 +4300,10 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
       const lMin = minFootY(leftLeg, rootInv, leftSoleWorld);
       const rMin = minFootY(rightLeg, rootInv, rightSoleWorld);
       bodyScaleGroup.position.y = 0.002001 - Math.min(lMin, rMin);
+      if (cacheSkinRig && cacheSkinRig.group.visible) {
+        root.updateMatrixWorld(true);
+        cacheSkinRig.syncFromProcedural(sourcePivots, derived, impactPose.leftHandGrip, impactPose.rightHandGrip, 0.002001, true, false);
+      }
       syncPadelRacket(0.54);
       // Exact front-face surface offset: 0.0195 (face plane) + 0.034 (padel ball radius) = 0.0535!
       cachedPadelImpact.set(0, 0.172, 0.0535).applyMatrix4(padelGroup.matrixWorld).applyMatrix4(rootInv);
@@ -4276,7 +4329,7 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
       // Planted left forefoot landmark at .480
       cachedFootballPlant.copy(FOREFOOT_SOCKET).applyMatrix4(leftLeg.anklePivot.matrixWorld).applyMatrix4(rootInv);
 
-      // Exact dorsal forefoot indexed triangle 234 (indices 702..704) on rightLeg.foot at body-frame pitch +65 deg!
+      // Authentic locked-ankle 40-deg dorsal instep strike (NOT vertical ballerina pointe!)
       const fGeo = rightLeg.foot.geometry;
       const idx = fGeo.getIndex();
       const posAttr = fGeo.getAttribute('position') as THREE.BufferAttribute;
@@ -4284,7 +4337,9 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
       const i1 = idx ? idx.getX(703) : 703;
       const i2 = idx ? idx.getX(704) : 704;
       rightLeg.foot.updateMatrix();
-      footQScratch.setFromAxisAngle(axX, 65 * D);
+      footQScratch.setFromAxisAngle(axX, 40 * D);
+      footQScratchB.setFromAxisAngle(axY, 10 * D);
+      footQScratch.multiply(footQScratchB);
       triM4.makeRotationFromQuaternion(footQScratch).multiply(rightLeg.foot.matrix);
       triA.fromBufferAttribute(posAttr, i0).applyMatrix4(triM4);
       triB.fromBufferAttribute(posAttr, i1).applyMatrix4(triM4);
@@ -4312,6 +4367,26 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
       const az = tmpV1.z + T * Math.sqrt(Math.max(0.01, d2 - dxN * dxN - dyN * dyN));
       cachedFootballAnkle.set(ax, ay, az);
       cachedFootballBall.set(bx, by, az + tmpV3.z);
+
+      // Re-align ball flush against visible GLB dorsal instep surface at exact .480 strike!
+      if (cacheSkinRig && cacheSkinRig.group.visible) {
+        footQPelvInv.copy(pelvisPivot.quaternion).invert();
+        ikTipQ.copy(footQPelvInv).multiply(footQScratch);
+        ikPole.set(0, 0, 1).applyQuaternion(footQPelvInv).normalize();
+        solveContact(rightLeg.hipPivot, rightLeg.kneePivot, rightLeg.anklePivot, cachedFootballAnkle, ZERO_VEC, ikTipQ, ikPole, false);
+        root.updateMatrixWorld(true);
+        cacheSkinRig.syncFromProcedural(sourcePivots, derived, impactPose.leftHandGrip, impactPose.rightHandGrip, 0.002001, true, false);
+        if (cacheSkinRig.getFootInstepWorld('r', instepPosW, instepNormW)) {
+          instepPosW.applyMatrix4(rootInv);
+          instepNormW.transformDirection(rootInv).normalize();
+          if (instepNormW.z < 0.2) instepNormW.set(0, 0.45, 0.89).normalize();
+          cachedFootballBall.set(
+            instepPosW.x + instepNormW.x * 0.105,
+            0.114,
+            instepPosW.z + Math.max(0.095, instepNormW.z * 0.114)
+          );
+        }
+      }
     } else if (metrics.sportId === 'basketball' && cachedBasketballAnthKey !== anthKey) {
       cachedBasketballAnthKey = anthKey;
       const relPose = evaluateSportPose('basketball', 0.48, H);
@@ -4321,10 +4396,14 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
       rootInv.copy(root.matrixWorld).invert();
       const lMin = minFootY(leftLeg, rootInv, leftSoleWorld);
       const rMin = minFootY(rightLeg, rootInv, rightSoleWorld);
-      bodyScaleGroup.position.y = 0.002001 + Math.max(0, relPose.airborneHeight) - Math.min(lMin, rMin);
+      const airY = 0.002001 + Math.max(0, relPose.airborneHeight);
+      bodyScaleGroup.position.y = airY - Math.min(lMin, rMin);
       root.updateMatrixWorld(true);
       rootInv.copy(root.matrixWorld).invert();
-      findHandSupportPoint(rightHandSurfaceMeshes, BBALL_DIR, rootInv, cachedBasketballRelease);
+      if (cacheSkinRig && cacheSkinRig.group.visible) {
+        cacheSkinRig.syncFromProcedural(sourcePivots, derived, relPose.leftHandGrip, relPose.rightHandGrip, airY, true, false);
+      }
+      getVisibleRightHandSupport(BBALL_DIR, cachedBasketballRelease);
       cachedBasketballRelease.addScaledVector(BBALL_DIR, 0.122);
     } else if (metrics.sportId === 'volleyball' && cachedVolleyballAnthKey !== anthKey) {
       cachedVolleyballAnthKey = anthKey;
@@ -4335,16 +4414,20 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
       rootInv.copy(root.matrixWorld).invert();
       const lMin = minFootY(leftLeg, rootInv, leftSoleWorld);
       const rMin = minFootY(rightLeg, rootInv, rightSoleWorld);
-      bodyScaleGroup.position.y = 0.002001 + Math.max(0, spikePose.airborneHeight) - Math.min(lMin, rMin);
+      const airY = 0.002001 + Math.max(0, spikePose.airborneHeight);
+      bodyScaleGroup.position.y = airY - Math.min(lMin, rMin);
       root.updateMatrixWorld(true);
       rootInv.copy(root.matrixWorld).invert();
-      findHandSupportPoint(rightHandSurfaceMeshes, VBALL_DIR, rootInv, cachedVolleyballContact);
-      cachedVolleyballContact.addScaledVector(VBALL_DIR, 0.105);
+      if (cacheSkinRig && cacheSkinRig.group.visible) {
+        cacheSkinRig.syncFromProcedural(sourcePivots, derived, spikePose.leftHandGrip, spikePose.rightHandGrip, airY, true, false);
+      }
+      getVisibleRightHandSupport(VBALL_DIR, cachedVolleyballContact);
+      cachedVolleyballContact.addScaledVector(VBALL_DIR, 0.108);
     } else if (metrics.sportId === 'boxing' && cachedBoxingAnthKey !== anthKey) {
       cachedBoxingAnthKey = anthKey;
-      // Grounded, shoulder-width orthodox boxing stance forefeet (left lead forward-left, right rear back-right)
-      cachedBoxingLeftForefoot.set(0.165 * T, 0.002001, 0.255 * T);
-      cachedBoxingRightForefoot.set(-0.195 * T, 0.002001, -0.205 * T);
+      // Wide, athletic staggered orthodox boxing stance forefeet (left lead forward-left, right rear back-right)
+      cachedBoxingLeftForefoot.set(0.18 * T, 0.002001, 0.275 * T);
+      cachedBoxingRightForefoot.set(-0.205 * T, 0.002001, -0.22 * T);
     }
 
     // 1. Reset ground lift & apply base FK pose
@@ -4658,7 +4741,9 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
           tmpV1.copy(cachedFootballAnkle);
           tmpV1.z += 8.0 * tau;
           footQPelvInv.copy(pelvisPivot.quaternion).invert();
-          footQScratch.setFromAxisAngle(axX, 65 * D);
+          footQScratch.setFromAxisAngle(axX, 40 * D);
+          footQScratchB.setFromAxisAngle(axY, 10 * D);
+          footQScratch.multiply(footQScratchB);
           ikTipQ.copy(footQPelvInv).multiply(footQScratch);
           ikPole.set(0, 0, 1).applyQuaternion(footQPelvInv).normalize();
           solveContact(rightLeg.hipPivot, rightLeg.kneePivot, rightLeg.anklePivot, tmpV1, ZERO_VEC, ikTipQ, ikPole, false);
@@ -5082,8 +5167,9 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
       );
     }
 
-    // 3a. Post-retarget exact 0.00mm Dual-Hand Prop Lock on visible MakeHuman & MRI GLB rigs (Rowing & Golf!)
-    //     + Exact Visible-Bone Boxing Glove Mounting (eliminates bare fingers poking out of gloves!)
+    // 3a. Post-retarget exact 0.00mm Multi-Sport Prop & Contact IK on visible MakeHuman & MRI GLB rigs:
+    //     Rowing (hands + stretchers), Golf (dual hands), Cycling (4-pt hoods + pedals),
+    //     Weightlifting (traps shelf + dual hands <=20° wrist), Boxing (visible hand gloves)!
     if (metrics.sportId === 'rowing' || metrics.sportId === 'golf') {
       root.updateMatrixWorld(true);
       if (metrics.sportId === 'rowing') {
@@ -5108,10 +5194,67 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
       if (activeSkinRig && activeSkinRig.group.visible) {
         activeSkinRig.lockHandToWorldTarget('l', postLockLWorld, postLockHandQL, postLockShaftWorld, maxWristDeg);
         activeSkinRig.lockHandToWorldTarget('r', postLockRWorld, postLockHandQR, postLockShaftWorld, maxWristDeg);
+        if (metrics.sportId === 'rowing') {
+          for (const side of ['l', 'r'] as const) {
+            const st = side === 'l' ? leftFootStretcher : rightFootStretcher;
+            st.updateMatrixWorld(true);
+            postLockCleatW.set(0, 0.015, 0).applyMatrix4(st.matrixWorld);
+            st.getWorldQuaternion(postLockFootQ);
+            activeSkinRig.lockFootToWorldTarget(side, postLockCleatW, postLockFootQ);
+          }
+        }
       }
       if (bodyLayer === 'ecorche' || bodyLayer === 'skeleton') {
         anatomyBodyRig.lockHandToWorldTarget('l', postLockLWorld, postLockHandQL, postLockShaftWorld, maxWristDeg);
         anatomyBodyRig.lockHandToWorldTarget('r', postLockRWorld, postLockHandQR, postLockShaftWorld, maxWristDeg);
+      }
+    } else if (metrics.sportId === 'cycling') {
+      root.updateMatrixWorld(true);
+      postLockLWorld.copy(bikeHoodLeft).applyMatrix4(root.matrixWorld);
+      postLockRWorld.copy(bikeHoodRight).applyMatrix4(root.matrixWorld);
+      postLockShaftWorld.copy(BIKE_HOOD_TANGENT).transformDirection(root.matrixWorld).normalize();
+      leftArm.handAnchor.getWorldQuaternion(postLockHandQL);
+      rightArm.handAnchor.getWorldQuaternion(postLockHandQR);
+      if (activeSkinRig && activeSkinRig.group.visible) {
+        activeSkinRig.lockHandToWorldTarget('l', postLockLWorld, postLockHandQL, postLockShaftWorld, 16);
+        activeSkinRig.lockHandToWorldTarget('r', postLockRWorld, postLockHandQR, postLockShaftWorld, 16);
+        for (const side of ['l', 'r'] as const) {
+          const plat = side === 'l' ? leftPedalPlat : rightPedalPlat;
+          plat.updateMatrixWorld(true);
+          postLockCleatW.set(0, 0.014, 0).applyMatrix4(plat.matrixWorld);
+          plat.getWorldQuaternion(postLockFootQ);
+          activeSkinRig.lockFootToWorldTarget(side, postLockCleatW, postLockFootQ);
+        }
+      }
+      if (bodyLayer === 'ecorche' || bodyLayer === 'skeleton') {
+        anatomyBodyRig.lockHandToWorldTarget('l', postLockLWorld, postLockHandQL, postLockShaftWorld, 16);
+        anatomyBodyRig.lockHandToWorldTarget('r', postLockRWorld, postLockHandQR, postLockShaftWorld, 16);
+      }
+    } else if (metrics.sportId === 'weightlifting') {
+      root.updateMatrixWorld(true);
+      rootInv.copy(root.matrixWorld).invert();
+      if (activeSkinRig && activeSkinRig.group.visible && activeSkinRig.getTrapShelfWorld(trapShelfWorld)) {
+        // Seat Olympic barbell directly onto the visible GLB posterior upper-trapezius shelf!
+        barbellGroup.position.copy(trapShelfWorld).applyMatrix4(rootInv);
+        barbellGroup.updateMatrixWorld(true);
+      }
+      const gripHalfSpan = isFemale ? 0.325 * derived.heightScale : 0.365 * derived.heightScale;
+      postLockLWorld
+        .set(barbellGroup.position.x + gripHalfSpan, barbellGroup.position.y, barbellGroup.position.z)
+        .applyMatrix4(root.matrixWorld);
+      postLockRWorld
+        .set(barbellGroup.position.x - gripHalfSpan, barbellGroup.position.y, barbellGroup.position.z)
+        .applyMatrix4(root.matrixWorld);
+      postLockShaftWorld.set(1, 0, 0).transformDirection(root.matrixWorld).normalize();
+      leftArm.handAnchor.getWorldQuaternion(postLockHandQL);
+      rightArm.handAnchor.getWorldQuaternion(postLockHandQR);
+      if (activeSkinRig && activeSkinRig.group.visible) {
+        activeSkinRig.lockHandToWorldTarget('l', postLockLWorld, postLockHandQL, postLockShaftWorld, 20);
+        activeSkinRig.lockHandToWorldTarget('r', postLockRWorld, postLockHandQR, postLockShaftWorld, 20);
+      }
+      if (bodyLayer === 'ecorche' || bodyLayer === 'skeleton') {
+        anatomyBodyRig.lockHandToWorldTarget('l', postLockLWorld, postLockHandQL, postLockShaftWorld, 20);
+        anatomyBodyRig.lockHandToWorldTarget('r', postLockRWorld, postLockHandQR, postLockShaftWorld, 20);
       }
     } else if (isBoxingSport) {
       root.updateMatrixWorld(true);
@@ -5253,14 +5396,23 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
         break;
       }
       case 'basketball': {
-        // Exact right-hand surface tangent through .480 release -> ballistic shot with -X backspin -> smooth fade/reset!
+        // Exact visible right-hand surface tangent through .480 release -> ballistic shot with -X backspin -> smooth fade/reset!
         const hz = SPORT_CONFIGS.basketball.naturalHz;
         rootInv.copy(root.matrixWorld).invert();
         if (p < 0.48) {
-          findHandSupportPoint(rightHandSurfaceMeshes, BBALL_DIR, rootInv, tmpV1);
+          getVisibleRightHandSupport(BBALL_DIR, tmpV1);
           basketBall.position.copy(tmpV1).addScaledVector(BBALL_DIR, 0.122);
           basketBall.rotation.set(0, 0, 0);
           basketBallMat.opacity = p < 0.05 ? smooth5(p / 0.05) : 1;
+          // Smoothly lock visible GLB left guide hand onto lateral ball side, peeling cleanly off over .385-.440!
+          const wGuideGlb = p < 0.44 ? 1 - smooth5((p - 0.385) / 0.055) : 0;
+          if (wGuideGlb > 1e-3 && activeSkinRig && activeSkinRig.group.visible) {
+            postLockLWorld
+              .set(basketBall.position.x + 0.112, basketBall.position.y + 0.012, basketBall.position.z + 0.042)
+              .applyMatrix4(root.matrixWorld);
+            leftArm.handAnchor.getWorldQuaternion(postLockHandQL);
+            activeSkinRig.lockHandToWorldTarget('l', postLockLWorld, postLockHandQL, undefined, 24, wGuideGlb);
+          }
         } else if (p < 0.92) {
           const tau = (p - 0.48) / hz;
           basketBall.position.set(
@@ -5271,7 +5423,7 @@ export function createWholeBodyRig(textures: ProceduralTextureSet): WholeBodyRig
           basketBall.rotation.set(-tau * 12, 0, 0); // authentic shooter's backspin about -X!
           basketBallMat.opacity = p < 0.80 ? 1 : 1 - smooth5((p - 0.80) / 0.12);
         } else {
-          findHandSupportPoint(rightHandSurfaceMeshes, BBALL_DIR, rootInv, tmpV1);
+          getVisibleRightHandSupport(BBALL_DIR, tmpV1);
           basketBall.position.copy(tmpV1).addScaledVector(BBALL_DIR, 0.122);
           basketBall.rotation.set(0, 0, 0);
           basketBallMat.opacity = smooth5((p - 0.92) / 0.07);

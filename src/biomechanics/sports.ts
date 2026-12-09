@@ -519,13 +519,13 @@ const FOOTBALL_TECH_TRACK = poseTrack(
   ['rightHipPitch', 'rightKneeFlex', 'rightAnkleDorsi', 'leftKneeFlex'],
   [
     [0.000, 16, 48, -12, 24],
-    [0.240, 33, 110, -24, 36],
-    [0.400, -22, 87, -30, 31],
-    [0.455, -37, 54, -32, 27],
-    [0.480, -44, 32, -32, 25],
-    [0.515, -54, 18, -28, 24],
-    [0.600, -67, 24, -20, 21],
-    [0.680, -72, 34, -16, 18],
+    [0.240, 33, 110, -22, 36],
+    [0.400, -22, 87, -26, 31],
+    [0.455, -37, 54, -28, 27],
+    [0.480, -44, 32, -28, 25],
+    [0.515, -54, 18, -24, 24],
+    [0.600, -67, 24, -18, 21],
+    [0.680, -72, 34, -14, 18],
     [0.860, -18, 38, -4, 26],
   ]
 );
@@ -596,7 +596,7 @@ const TENNIS_PHASE_DELTA = scalarTrack([
   [0.88, 0.00],
 ]);
 
-// 4. Padel: compact back-glass forehand preparation & crisp forward contact
+// 4. Padel: compact back-glass forehand preparation & crisp forward contact (clean chin-clear finish!)
 const PADEL_TECH_TRACK = poseTrack(
   ['pelvisYaw', 'spineTwist', 'thoraxTwist', 'rightShoulderPitch', 'rightElbowFlex'],
   [
@@ -604,7 +604,7 @@ const PADEL_TECH_TRACK = poseTrack(
     [0.24, -22, -8, -12, 14, 76],
     [0.42, 2, -6, -8, -14, 65],
     [0.54, 17, 6, 9, -54, 34],
-    [0.74, 29, 8, 12, -73, 73],
+    [0.74, 29, 8, 12, -72, 68],
     [0.88, 9, 3, 4, -38, 92],
   ]
 );
@@ -711,13 +711,13 @@ export function sampleGolfTrack(phase01: number): {
 const RUN_HIP_TRACK = scalarTrack([
   [0.00, -16],
   [0.09, -6],
-  [0.20, 13],
-  [0.26, 20],
-  [0.40, 13],
+  [0.20, 15],
+  [0.26, 23],
+  [0.40, 14],
   [0.50, -9],
-  [0.63, -51],
-  [0.74, -67],
-  [0.86, -53],
+  [0.63, -53],
+  [0.74, -68],
+  [0.86, -54],
   [0.94, -33],
 ]);
 const RUN_KNEE_TRACK = scalarTrack([
@@ -824,26 +824,26 @@ export function computeCyclingFittedKneeRad(
   return Math.acos(cosK);
 }
 
-// 8. Swimming (Front Crawl): cyclic 3D wrist & elbow-pole landmark table for true high-elbow pull & over-water clearance!
+// 8. Swimming (Front Crawl): cyclic 3D wrist & elbow-pole landmark table for true high-elbow EVF pull & clean shoulder-line entry!
 const CRAWL_WRIST_DX = scalarTrack([
-  [0.00, -0.015], [0.10, 0.015], [0.21, 0.015], [0.32, 0.015], [0.43, 0.040],
-  [0.52, 0.045], [0.64, 0.165], [0.76, 0.195], [0.88, 0.140], [0.95, 0.055],
+  [0.00, 0.025], [0.10, 0.032], [0.21, 0.025], [0.32, 0.020], [0.43, 0.045],
+  [0.52, 0.055], [0.64, 0.165], [0.76, 0.190], [0.88, 0.135], [0.95, 0.060],
 ]);
 const CRAWL_WRIST_Y = scalarTrack([
-  [0.00, 0.820], [0.10, 0.690], [0.21, 0.480], [0.32, 0.480], [0.43, 0.570],
-  [0.52, 0.780], [0.64, 0.915], [0.76, 0.932], [0.88, 0.930], [0.95, 0.885],
+  [0.00, 0.825], [0.10, 0.700], [0.21, 0.510], [0.32, 0.505], [0.43, 0.590],
+  [0.52, 0.790], [0.64, 0.915], [0.76, 0.930], [0.88, 0.925], [0.95, 0.885],
 ]);
 const CRAWL_WRIST_DZ = scalarTrack([
-  [0.00, 0.500], [0.10, 0.460], [0.21, 0.310], [0.32, 0.050], [0.43, -0.290],
-  [0.52, -0.470], [0.64, -0.250], [0.76, 0.050], [0.88, 0.300], [0.95, 0.450],
+  [0.00, 0.495], [0.10, 0.455], [0.21, 0.305], [0.32, 0.045], [0.43, -0.285],
+  [0.52, -0.455], [0.64, -0.240], [0.76, 0.055], [0.88, 0.305], [0.95, 0.450],
 ]);
 const CRAWL_ELBOW_DX = scalarTrack([
-  [0.00, 0.015], [0.10, 0.075], [0.21, 0.160], [0.32, 0.160], [0.43, 0.150],
-  [0.52, 0.120], [0.64, 0.195], [0.76, 0.210], [0.88, 0.180], [0.95, 0.095],
+  [0.00, 0.035], [0.10, 0.085], [0.21, 0.170], [0.32, 0.165], [0.43, 0.155],
+  [0.52, 0.125], [0.64, 0.195], [0.76, 0.210], [0.88, 0.175], [0.95, 0.095],
 ]);
 const CRAWL_ELBOW_Y = scalarTrack([
-  [0.00, 0.840], [0.10, 0.766], [0.21, 0.680], [0.32, 0.610], [0.43, 0.650],
-  [0.52, 0.870], [0.64, 1.090], [0.76, 1.155], [0.88, 1.070], [0.95, 0.960],
+  [0.00, 0.845], [0.10, 0.775], [0.21, 0.695], [0.32, 0.635], [0.43, 0.675],
+  [0.52, 0.875], [0.64, 1.075], [0.76, 1.135], [0.88, 1.055], [0.95, 0.955],
 ]);
 const CRAWL_ELBOW_DZ = scalarTrack([
   [0.00, 0.270], [0.10, 0.255], [0.21, 0.180], [0.32, 0.025], [0.43, -0.180],
@@ -993,8 +993,8 @@ const VOLLEYBALL_UPPER_TRACK = poseTrack(
   [
     [0.000, 12, 8, 5, -12, 0, 12, 48, -18, 0, 20, 0, 44, 18],
     [0.300, 17, 7, 5, -13, 0, 4, 50, -14, 0, 18, 0, 52, 18],
-    [0.390, 4, 2, 0, -12, 0, 1, -101, -19, 8, 49, -6, -106, 22],
-    [0.460, -6, -4, -6, -21, 0, -18, -94, -76, 56, 108, -18, -136, 16],
+    [0.380, 2, 0, -2, -16, 0, -8, -96, -52, 42, 86, -12, -132, 18],
+    [0.455, -6, -4, -6, -22, 0, -18, -94, -76, 56, 108, -18, -138, 16],
     [0.503, -2, -2, -2, -19, 0, -9, -122, -45, 15, 72, -13, -96, 42],
     [0.540, 0, 2, 3, -14, 0, 1, -145, -16, -2, 18, -2, -54, 65],
     [0.575, 5, 4, 4, -5, 0, 9, -139, -13, 4, 11, 26, -28, 85],
@@ -1053,10 +1053,10 @@ const BOXING_RFOOT_PITCH_TRACK = scalarTrack([
   [0.00, 5], [0.18, 6], [0.32, 7], [0.48, 17], [0.68, 8], [0.84, 5],
 ]);
 const BOXING_LGUARD_W_TRACK = scalarTrack([
-  [0.00, 0.85], [0.18, 0.00], [0.32, 0.85], [0.48, 0.90], [0.68, 0.85], [0.84, 0.85],
+  [0.00, 0.85], [0.22, 0.00], [0.34, 0.85], [0.48, 0.92], [0.68, 0.85], [0.84, 0.85],
 ]);
 const BOXING_RGUARD_W_TRACK = scalarTrack([
-  [0.00, 0.85], [0.18, 0.90], [0.32, 0.85], [0.48, 0.00], [0.68, 0.85], [0.84, 0.85],
+  [0.00, 0.85], [0.22, 0.92], [0.34, 0.85], [0.48, 0.00], [0.68, 0.85], [0.84, 0.85],
 ]);
 
 export function sampleBoxingGuardTrack(phase01: number): {
@@ -1108,7 +1108,7 @@ const FOOTBALL_KEYS: PoseKeyframe[] = [
       leftHipPitch: -28, leftHipRoll: 4, leftKneeFlex: 36, leftAnkleDorsi: 16,
       rightHipPitch: 38, rightHipRoll: -6, rightKneeFlex: 112, rightAnkleDorsi: -28,
       leftShoulderPitch: -46, leftShoulderRoll: 56, leftShoulderYaw: 12, leftElbowFlex: 34, leftHandGrip: 0.25,
-      rightShoulderPitch: 26, rightShoulderRoll: -24, rightElbowFlex: 72, rightHandGrip: 0.45,
+      rightShoulderPitch: 16, rightShoulderRoll: -38, rightElbowFlex: 68, rightHandGrip: 0.45,
     },
   },
   {
@@ -1312,7 +1312,7 @@ const TENNIS_KEYS: PoseKeyframe[] = [
       leftHipPitch: -22, leftHipRoll: 8, leftKneeFlex: 26, leftAnkleDorsi: 6,
       rightHipPitch: -12, rightHipRoll: -8, rightHipYaw: 26, rightKneeFlex: 32, rightAnkleDorsi: -20,
       leftShoulderPitch: 16, leftShoulderRoll: 24, leftElbowFlex: 98, leftHandGrip: 0.30,
-      rightShoulderPitch: -96, rightShoulderRoll: 55, rightShoulderYaw: 19, rightElbowFlex: 125, rightForearmTwist: -18, rightWristFlex: 12, rightWristRadial: 4, rightHandGrip: 1.0,
+      rightShoulderPitch: -80, rightShoulderRoll: 24, rightShoulderYaw: 14, rightElbowFlex: 98, rightForearmTwist: -18, rightWristFlex: 10, rightWristRadial: 4, rightHandGrip: 1.0,
     },
   },
   {
@@ -1395,7 +1395,7 @@ const PADEL_KEYS: PoseKeyframe[] = [
       leftHipPitch: -26, leftHipRoll: 9, leftKneeFlex: 30, leftAnkleDorsi: 10,
       rightHipPitch: -14, rightHipRoll: -8, rightHipYaw: 22, rightKneeFlex: 30, rightAnkleDorsi: -16,
       leftShoulderPitch: 8, leftShoulderRoll: 22, leftElbowFlex: 94, leftHandGrip: 0.35,
-      rightShoulderPitch: -86, rightShoulderRoll: 34, rightShoulderYaw: 12, rightElbowFlex: 86, rightForearmTwist: -14, rightWristFlex: 6, rightWristRadial: 6, rightHandGrip: 1.0,
+      rightShoulderPitch: -74, rightShoulderRoll: 22, rightShoulderYaw: 6, rightElbowFlex: 70, rightForearmTwist: -14, rightWristFlex: 4, rightWristRadial: 6, rightHandGrip: 1.0,
     },
   },
   {
@@ -1521,51 +1521,51 @@ const BREASTSTROKE_KEYS: PoseKeyframe[] = [
     },
   },
   {
-    // 0.30: Wide high-elbow outsweep catch, chest rising gently toward surface
+    // 0.30: Wide high-elbow heart-shaped outsweep catch (hands scull wide laterally, NOT straight down!)
     t: 0.30,
     v: {
-      pelvisY: 0.77, pelvisPitch: 83, spineFlex: -2, thoraxFlex: -3, headPitch: -3,
+      pelvisY: 0.77, pelvisPitch: 82, spineFlex: -2, thoraxFlex: -3, headPitch: -3,
       leftClavicleElev: 12, rightClavicleElev: 12,
-      leftShoulderPitch: -121, leftShoulderRoll: 45, leftShoulderYaw: -78, leftElbowFlex: 48, leftHandGrip: 0.08,
-      rightShoulderPitch: -121, rightShoulderRoll: -45, rightShoulderYaw: 78, rightElbowFlex: 48, rightHandGrip: 0.08,
-      leftHipPitch: -4, leftHipRoll: 4, leftHipYaw: 0, leftKneeFlex: 22, leftAnkleDorsi: -18,
-      rightHipPitch: -4, rightHipRoll: -4, rightHipYaw: 0, rightKneeFlex: 22, rightAnkleDorsi: -18,
+      leftShoulderPitch: -136, leftShoulderRoll: 58, leftShoulderYaw: -62, leftElbowFlex: 58, leftHandGrip: 0.08,
+      rightShoulderPitch: -136, rightShoulderRoll: -58, rightShoulderYaw: 62, rightElbowFlex: 58, rightHandGrip: 0.08,
+      leftHipPitch: -6, leftHipRoll: 6, leftHipYaw: -2, leftKneeFlex: 22, leftAnkleDorsi: -18,
+      rightHipPitch: -6, rightHipRoll: -6, rightHipYaw: 2, rightKneeFlex: 22, rightAnkleDorsi: -18,
     },
   },
   {
-    // 0.43: Controlled insweep in front of chest + realistic breath height (.932m) while heels draw toward glutes (0 hand intersection!)
+    // 0.43: Crisp insweep scoop under chest + breath lift while heels draw softly underwater!
     t: 0.43,
     v: {
-      pelvisY: 0.77, pelvisPitch: 79, spineFlex: -3, thoraxFlex: -4, headPitch: -4,
+      pelvisY: 0.77, pelvisPitch: 78, spineFlex: -3, thoraxFlex: -4, headPitch: -4,
       leftClavicleElev: 12, rightClavicleElev: 12,
-      leftShoulderPitch: -84, leftShoulderRoll: 30, leftShoulderYaw: -68, leftElbowFlex: 88, leftHandGrip: 0.08,
-      rightShoulderPitch: -84, rightShoulderRoll: -30, rightShoulderYaw: 68, rightElbowFlex: 88, rightHandGrip: 0.08,
-      leftHipPitch: -16, leftHipRoll: 9, leftHipYaw: -4, leftKneeFlex: 61, leftAnkleDorsi: -4,
-      rightHipPitch: -16, rightHipRoll: -9, rightHipYaw: 4, rightKneeFlex: 61, rightAnkleDorsi: -4,
+      leftShoulderPitch: -88, leftShoulderRoll: 24, leftShoulderYaw: -56, leftElbowFlex: 96, leftHandGrip: 0.08,
+      rightShoulderPitch: -88, rightShoulderRoll: -24, rightShoulderYaw: 56, rightElbowFlex: 96, rightHandGrip: 0.08,
+      leftHipPitch: -24, leftHipRoll: 16, leftHipYaw: -8, leftKneeFlex: 66, leftAnkleDorsi: -2,
+      rightHipPitch: -24, rightHipRoll: -16, rightHipYaw: 8, rightKneeFlex: 66, rightAnkleDorsi: -2,
     },
   },
   {
-    // 0.56: Forward arm shoot + frog whip-kick catch (ankles dorsiflexed +14 deg & everted/turned out!)
+    // 0.56: Forward prayer arm shoot + authentic underwater frog whip-kick catch (knees wide & turned out, heels deep underwater!)
     t: 0.56,
     v: {
       pelvisY: 0.77, pelvisPitch: 85, spineFlex: -1, thoraxFlex: -1, headPitch: -3,
       leftClavicleElev: 12, rightClavicleElev: 12,
-      leftShoulderPitch: -142, leftShoulderRoll: 14, leftShoulderYaw: -48, leftElbowFlex: 42, leftHandGrip: 0.08,
-      rightShoulderPitch: -142, rightShoulderRoll: -14, rightShoulderYaw: 48, rightElbowFlex: 42, rightHandGrip: 0.08,
-      leftHipPitch: -30, leftHipRoll: 14, leftHipYaw: -10, leftKneeFlex: 103, leftAnkleDorsi: 14,
-      rightHipPitch: -30, rightHipRoll: -14, rightHipYaw: 10, rightKneeFlex: 103, rightAnkleDorsi: 14,
+      leftShoulderPitch: -146, leftShoulderRoll: 12, leftShoulderYaw: -38, leftElbowFlex: 38, leftHandGrip: 0.08,
+      rightShoulderPitch: -146, rightShoulderRoll: -12, rightShoulderYaw: 38, rightElbowFlex: 38, rightHandGrip: 0.08,
+      leftHipPitch: -54, leftHipRoll: 32, leftHipYaw: -20, leftKneeFlex: 98, leftAnkleDorsi: 18,
+      rightHipPitch: -54, rightHipRoll: -32, rightHipYaw: 20, rightKneeFlex: 98, rightAnkleDorsi: 18,
     },
   },
   {
-    // 0.64: Arms streamlined ahead BEFORE peak kick propulsion begins (classic Olympic overlap!)
+    // 0.64: Arms streamlined ahead as legs whip out-and-back powerfully (classic Olympic overlap!)
     t: 0.64,
     v: {
       pelvisY: 0.77, pelvisPitch: 88, spineFlex: 0, thoraxFlex: 0, headPitch: -3,
       leftClavicleElev: 12, rightClavicleElev: 12,
-      leftShoulderPitch: -169, leftShoulderRoll: 2, leftShoulderYaw: -19, leftElbowFlex: 16, leftHandGrip: 0.08,
-      rightShoulderPitch: -169, rightShoulderRoll: -2, rightShoulderYaw: 19, rightElbowFlex: 16, rightHandGrip: 0.08,
-      leftHipPitch: -24, leftHipRoll: 14, leftHipYaw: -8, leftKneeFlex: 89, leftAnkleDorsi: 15,
-      rightHipPitch: -24, rightHipRoll: -14, rightHipYaw: 8, rightKneeFlex: 89, rightAnkleDorsi: 15,
+      leftShoulderPitch: -170, leftShoulderRoll: 2, leftShoulderYaw: -16, leftElbowFlex: 14, leftHandGrip: 0.08,
+      rightShoulderPitch: -170, rightShoulderRoll: -2, rightShoulderYaw: 16, rightElbowFlex: 14, rightHandGrip: 0.08,
+      leftHipPitch: -30, leftHipRoll: 24, leftHipYaw: -14, leftKneeFlex: 76, leftAnkleDorsi: 14,
+      rightHipPitch: -30, rightHipRoll: -24, rightHipYaw: 14, rightKneeFlex: 76, rightAnkleDorsi: 14,
     },
   },
   {
@@ -1881,71 +1881,71 @@ const ROWING_KEYS: PoseKeyframe[] = [
 
 const BOXING_KEYS: PoseKeyframe[] = [
   {
-    // 0.00: Springy orthodox guard (chin tucked, eyes locked on opponent, BOTH fists tight by cheeks!)
+    // 0.00: Springy athletic orthodox guard (bent knees, chin tucked behind lead shoulder, BOTH fists tight by cheeks!)
     t: 0.0,
     v: {
-      pelvisY: 0.88, pelvisPitch: 8, pelvisYaw: -34, pelvisRoll: -2,
+      pelvisY: 0.85, pelvisPitch: 9, pelvisYaw: -34, pelvisRoll: -2,
       spineFlex: 8, spineTwist: -6, spineRoll: -2, thoraxFlex: 8, thoraxTwist: -10, thoraxRoll: -2,
       headYaw: 44, headPitch: 10, headRoll: 4,
       leftClavicleElev: 8, rightClavicleElev: 8,
-      leftHipPitch: -26, leftHipRoll: 6, leftKneeFlex: 32, leftAnkleDorsi: 10,
-      rightHipPitch: 10, rightHipRoll: -8, rightKneeFlex: 26, rightAnkleDorsi: -6,
+      leftHipPitch: -34, leftHipRoll: 7, leftKneeFlex: 40, leftAnkleDorsi: 12,
+      rightHipPitch: 6, rightHipRoll: -9, rightKneeFlex: 34, rightAnkleDorsi: -6,
       leftShoulderPitch: -54, leftShoulderRoll: 8, leftShoulderYaw: -22, leftElbowFlex: 124, leftForearmTwist: -72, leftHandGrip: 1.0,
       rightShoulderPitch: -48, rightShoulderRoll: -8, rightShoulderYaw: 22, rightElbowFlex: 126, rightForearmTwist: 72, rightHandGrip: 1.0,
     },
   },
   {
-    // 0.18: SNAPPY LEFT JAB! Lead arm snaps straight forward with true inward pronation (-142 deg -> palm down, zero elbow pinch!), right glued to jaw!
-    t: 0.18,
+    // 0.22: SNAPPY HORIZONTAL LEFT JAB! Straight out at eye/chin level (-68 deg compensates forward torso lean!), corkscrew pronation (-142 deg)!
+    t: 0.22,
     v: {
-      pelvisY: 0.89, pelvisPitch: 10, pelvisYaw: -42, pelvisRoll: -4,
-      spineFlex: 8, spineTwist: -8, spineRoll: -3, thoraxFlex: 7, thoraxTwist: -14, thoraxRoll: -3,
-      headYaw: 54, headPitch: 10, headRoll: 5,
+      pelvisY: 0.86, pelvisPitch: 10, pelvisYaw: -36, pelvisRoll: -3,
+      spineFlex: 7, spineTwist: -6, spineRoll: -2, thoraxFlex: 6, thoraxTwist: -10, thoraxRoll: -2,
+      headYaw: 46, headPitch: 10, headRoll: 4,
       leftClavicleElev: 14, rightClavicleElev: 10,
-      leftHipPitch: -32, leftHipRoll: 6, leftKneeFlex: 36, leftAnkleDorsi: 12,
-      rightHipPitch: 14, rightHipRoll: -8, rightKneeFlex: 24, rightAnkleDorsi: -10,
-      leftShoulderPitch: -88, leftShoulderRoll: 6, leftShoulderYaw: 26, leftElbowFlex: 12, leftForearmTwist: -142, leftHandGrip: 1.0,
+      leftHipPitch: -36, leftHipRoll: 7, leftKneeFlex: 42, leftAnkleDorsi: 13,
+      rightHipPitch: 10, rightHipRoll: -9, rightKneeFlex: 30, rightAnkleDorsi: -10,
+      leftShoulderPitch: -80, leftShoulderRoll: 6, leftShoulderYaw: 28, leftElbowFlex: 10, leftForearmTwist: -142, leftHandGrip: 1.0,
       rightShoulderPitch: -52, rightShoulderRoll: -8, rightShoulderYaw: 24, rightElbowFlex: 130, rightForearmTwist: 72, rightHandGrip: 1.0,
     },
   },
   {
-    // 0.32: Jab retracts while rear hip loads & head slips slightly right
-    t: 0.32,
+    // 0.34: Jab retracts while rear hip loads & head slips slightly right
+    t: 0.34,
     v: {
-      pelvisY: 0.85, pelvisPitch: 11, pelvisYaw: -38, pelvisRoll: -4,
+      pelvisY: 0.83, pelvisPitch: 11, pelvisYaw: -38, pelvisRoll: -4,
       spineFlex: 10, spineTwist: -10, spineRoll: -4, thoraxFlex: 8, thoraxTwist: -12, thoraxRoll: -4,
       headYaw: 48, headPitch: 12, headRoll: 6,
       leftClavicleElev: 8, rightClavicleElev: 10,
-      leftHipPitch: -32, leftHipRoll: 6, leftKneeFlex: 40, leftAnkleDorsi: 12,
-      rightHipPitch: 12, rightHipRoll: -8, rightKneeFlex: 34, rightAnkleDorsi: -12,
+      leftHipPitch: -36, leftHipRoll: 7, leftKneeFlex: 44, leftAnkleDorsi: 13,
+      rightHipPitch: 8, rightHipRoll: -9, rightKneeFlex: 38, rightAnkleDorsi: -12,
       leftShoulderPitch: -56, leftShoulderRoll: 8, leftShoulderYaw: -22, leftElbowFlex: 126, leftForearmTwist: -72, leftHandGrip: 1.0,
       rightShoulderPitch: -46, rightShoulderRoll: -10, rightShoulderYaw: 20, rightElbowFlex: 128, rightForearmTwist: 72, rightHandGrip: 1.0,
     },
   },
   {
-    // 0.48: EXPLOSIVE RIGHT POWER CROSS! Rear heel pivots, hips+chest fire, head slips left, true inward corkscrew pronation (+142 deg -> palm down, zero elbow pinch!)
+    // 0.48: EXPLOSIVE HORIZONTAL RIGHT POWER CROSS! Rear heel pivots, hips+chest fire, chin-height straight punch (-74 deg), corkscrew pronation (+142 deg)!
     t: 0.48,
     v: {
-      pelvisY: 0.89, pelvisPitch: 12, pelvisYaw: 18, pelvisRoll: 4,
+      pelvisY: 0.86, pelvisPitch: 12, pelvisYaw: 18, pelvisRoll: 4,
       spineFlex: 8, spineTwist: 10, spineRoll: 5, thoraxFlex: 6, thoraxTwist: 16, thoraxRoll: 5,
       headYaw: -38, headPitch: 10, headRoll: -8,
       leftClavicleElev: 6, rightClavicleElev: 18,
-      leftHipPitch: -24, leftHipRoll: 4, leftKneeFlex: 26, leftAnkleDorsi: 8,
-      rightHipPitch: -4, rightHipRoll: -4, rightHipYaw: 24, rightKneeFlex: 34, rightAnkleDorsi: -26,
+      leftHipPitch: -30, leftHipRoll: 6, leftKneeFlex: 34, leftAnkleDorsi: 10,
+      rightHipPitch: -6, rightHipRoll: -5, rightHipYaw: 24, rightKneeFlex: 38, rightAnkleDorsi: -26,
       leftShoulderPitch: -56, leftShoulderRoll: 8, leftShoulderYaw: -24, leftElbowFlex: 130, leftForearmTwist: -72, leftHandGrip: 1.0,
-      rightShoulderPitch: -86, rightShoulderRoll: -6, rightShoulderYaw: -22, rightElbowFlex: 12, rightForearmTwist: 142, rightWristFlex: 2, rightHandGrip: 1.0,
+      rightShoulderPitch: -84, rightShoulderRoll: -6, rightShoulderYaw: -22, rightElbowFlex: 10, rightForearmTwist: 142, rightWristFlex: 2, rightHandGrip: 1.0,
     },
   },
   {
     // 0.68: Defensive snap-back & athletic head bob off centerline
     t: 0.68,
     v: {
-      pelvisY: 0.84, pelvisPitch: 14, pelvisYaw: -18, pelvisRoll: 3,
+      pelvisY: 0.82, pelvisPitch: 14, pelvisYaw: -18, pelvisRoll: 3,
       spineFlex: 12, spineTwist: -2, spineRoll: 4, thoraxFlex: 10, thoraxTwist: -4, thoraxRoll: 4,
       headYaw: 22, headPitch: 12, headRoll: -6,
       leftClavicleElev: 10, rightClavicleElev: 10,
-      leftHipPitch: -34, leftHipRoll: 6, leftKneeFlex: 44, leftAnkleDorsi: 14,
-      rightHipPitch: 4, rightHipRoll: -6, rightKneeFlex: 38, rightAnkleDorsi: -6,
+      leftHipPitch: -38, leftHipRoll: 7, leftKneeFlex: 46, leftAnkleDorsi: 14,
+      rightHipPitch: 2, rightHipRoll: -7, rightKneeFlex: 40, rightAnkleDorsi: -6,
       leftShoulderPitch: -58, leftShoulderRoll: 8, leftShoulderYaw: -24, leftElbowFlex: 128, leftForearmTwist: -72, leftHandGrip: 1.0,
       rightShoulderPitch: -54, rightShoulderRoll: -8, rightShoulderYaw: 24, rightElbowFlex: 126, rightForearmTwist: 72, rightHandGrip: 1.0,
     },
@@ -1954,12 +1954,12 @@ const BOXING_KEYS: PoseKeyframe[] = [
     // 0.84: Rhythmic bounce resetting into high guard
     t: 0.84,
     v: {
-      pelvisY: 0.89, pelvisPitch: 9, pelvisYaw: -30, pelvisRoll: -1,
+      pelvisY: 0.85, pelvisPitch: 9, pelvisYaw: -30, pelvisRoll: -1,
       spineFlex: 8, spineTwist: -5, spineRoll: -1, thoraxFlex: 8, thoraxTwist: -8, thoraxRoll: -1,
       headYaw: 38, headPitch: 10, headRoll: 2,
       leftClavicleElev: 8, rightClavicleElev: 8,
-      leftHipPitch: -26, leftHipRoll: 6, leftKneeFlex: 30, leftAnkleDorsi: 9,
-      rightHipPitch: 10, rightHipRoll: -8, rightKneeFlex: 26, rightAnkleDorsi: -6,
+      leftHipPitch: -32, leftHipRoll: 7, leftKneeFlex: 38, leftAnkleDorsi: 11,
+      rightHipPitch: 6, rightHipRoll: -9, rightKneeFlex: 34, rightAnkleDorsi: -6,
       leftShoulderPitch: -54, leftShoulderRoll: 8, leftShoulderYaw: -22, leftElbowFlex: 124, leftForearmTwist: -72, leftHandGrip: 1.0,
       rightShoulderPitch: -48, rightShoulderRoll: -8, rightShoulderYaw: 22, rightElbowFlex: 126, rightForearmTwist: 72, rightHandGrip: 1.0,
     },
@@ -2074,9 +2074,9 @@ export function evaluateSportPose(
       const pose = sampleCyclicKeyframes(RUNNING_KEYS, p);
       const uL = p;
       const uR = wrap01(p + 0.5);
-      pose.pelvisPitch = 8 * DEG;
-      pose.spineFlex = 3 * DEG;
-      pose.thoraxFlex = 2 * DEG;
+      pose.pelvisPitch = 9 * DEG;
+      pose.spineFlex = 4 * DEG;
+      pose.thoraxFlex = 3 * DEG;
       pose.leftHipPitch = RUN_HIP_TRACK(uL) * DEG;
       pose.leftKneeFlex = RUN_KNEE_TRACK(uL) * DEG;
       pose.leftAnkleDorsi = RUN_ANKLE_TRACK(uL) * DEG;
@@ -2264,17 +2264,17 @@ export function evaluateSportPose(
         rightWristFlex: (8 * rPull - 6 * rRec) * DEG,
         rightWristRadial: 0,
         rightHandGrip: 0.14,
-        // Sleek 6-beat flutter kick with C2 squared knee whip & pointed plantarflexed toes!
-        leftHipPitch: (4 + 10 * Math.sin(th * 3)) * DEG,
+        // Dynamic 6-beat flutter kick with C2 squared knee whip & pointed plantarflexed toes!
+        leftHipPitch: (3 + 15 * Math.sin(th * 3)) * DEG,
         leftHipRoll: 2 * DEG,
         leftHipYaw: 0,
-        leftKneeFlex: (8 + 14 * Math.pow(Math.max(0, -Math.sin(3 * th - 0.4)), 2)) * DEG,
-        leftAnkleDorsi: (-38 + 5 * Math.sin(th * 3 - 0.5)) * DEG,
-        rightHipPitch: (4 - 10 * Math.sin(th * 3)) * DEG,
+        leftKneeFlex: (6 + 22 * Math.pow(Math.max(0, -Math.sin(3 * th - 0.45)), 2)) * DEG,
+        leftAnkleDorsi: (-38 + 6 * Math.sin(th * 3 - 0.5)) * DEG,
+        rightHipPitch: (3 - 15 * Math.sin(th * 3)) * DEG,
         rightHipRoll: -2 * DEG,
         rightHipYaw: 0,
-        rightKneeFlex: (8 + 14 * Math.pow(Math.max(0, Math.sin(3 * th - 0.4)), 2)) * DEG,
-        rightAnkleDorsi: (-38 - 5 * Math.sin(th * 3 - 0.5)) * DEG,
+        rightKneeFlex: (6 + 22 * Math.pow(Math.max(0, Math.sin(3 * th - 0.45)), 2)) * DEG,
+        rightAnkleDorsi: (-38 - 6 * Math.sin(th * 3 - 0.5)) * DEG,
         airborneHeight: 0,
         propProgress: p,
       };
